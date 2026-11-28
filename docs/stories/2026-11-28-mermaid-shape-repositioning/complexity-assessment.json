@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "task": "Greenfield browser app that opens a Mermaid flowchart (.mmd) ontology file, renders it with automatic layout, lets the user drag shapes with attached edges following (with pan/zoom), and saves a new file under a different name with positions stored in a Mermaid comment block that is restored on reopen.",
+  "generated": "2026-11-28T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 5, "label": "XL" },
+    "requirements_clarity": { "score": 3, "label": "M" },
+    "technical_risk":       { "score": 5, "label": "XL" },
+    "file_change_estimate": { "score": 5, "label": "XL" },
+    "dependencies":         { "score": 5, "label": "XL" },
+    "affected_layers":      { "score": 4, "label": "L" }
+  },
+  "total": 27,
+  "size": "XL",
+  "size_legend": {
+    "XS": "6-9 — < half day — plan directly",
+    "S": "10-14 — 1 day — plan directly",
+    "M": "15-20 — 2-3 days — brainstorm first",
+    "L": "21-26 — 4-5 days — brainstorm first",
+    "XL": "27-31 — > 1 sprint — recommend splitting",
+    "XXL": "32-36 — > 1 sprint — must split"
+  },
+  "routing": "split-required",
+  "key_reasoning": [
+    { "dimension": "component_scope", "reason": "Greenfield: every component is new. App shell, file open adapter, Mermaid parse/render integration, extraction of node positions from the layout, interactive drag canvas with edges that follow, pan/zoom viewport, layout-block serializer/parser, and Save-as with a File System Access API path plus a download fallback. That is more than 4 components with new abstractions (a diagram/position model)." },
+    { "dimension": "technical_risk", "reason": "No precedent in the codebase (it is empty). Mermaid renders static SVG and has no position syntax, so dragging with edges attached and stored positions is custom work on Mermaid output. D8 depends on Mermaid exposing its computed layout positions, which is still unconfirmed. Starting from L (4), bumped to XL because the acceptance criteria list specific edge and error cases (AC6 byte-preserving round trip with block replacement, AC7 invalid or unsupported files, AC8 stale layout, AC9 cancel, AC10 overwrite guard) and no test template exists for them." },
+    { "dimension": "file_change_estimate", "reason": "All files are new, roughly 12-20: project scaffold (manifest, build and TypeScript config, index.html), about 6-8 source modules, and test files. This creates the whole project structure, but there are no existing files to modify, so XL rather than XXL." },
+    { "dimension": "dependencies", "reason": "Mermaid is a heavyweight library, and it comes with a build toolchain and a test framework (unit tests plus probably browser/E2E tests), all from zero. That is 1 heavyweight dependency plus 2-3 new ones." },
+    { "dimension": "affected_layers", "reason": "UI (canvas, drag, pan/zoom, dialogs), Service (parsing, layout merge, serialization), Persistence (the file format: a layout comment block that must round-trip, plus browser file save) and External (the Mermaid renderer). There is no database or server." }
+  ],
+  "red_flags_applied": [
+    "Technical Risk bumped from L to XL: AC lists specific edge/error/variant cases (AC6-AC10) and no existing test template covers that defensive pattern (greenfield)"
+  ],
+  "split_recommendation": {
+    "strategy": "by-phase",
+    "secondary_strategy": null,
+    "ordering_note": "Single repo, single capability: build the read/interact path first (scaffold, open, render, drag, pan/zoom), then the write path (layout block serialization, Save as, reopen restore), which depends on the position model from slice 1.",
+    "slices": [
+      {
+        "title": "Open, render and drag Mermaid flowchart shapes",
+        "slice_slug": "open-and-drag",
+        "component": "mermaid-diagram-editor",
+        "feature": null,
+        "scope": "Project scaffold plus opening a .mmd flowchart in the browser, rendering it with Mermaid's automatic layout, dragging shapes with relation lines following, and pan/zoom (AC1, AC2, AC3a, AC7). Positions are held only in memory.",
+        "depends_on": null
+      },
+      {
+        "title": "Save as with stored layout and restore on reopen",
+        "slice_slug": "save-and-restore",
+        "component": "mermaid-diagram-editor",
+        "feature": null,
+        "scope": "Write positions into a Mermaid comment block that is replaced on each save and leaves all other text unchanged, with Save as through the browser dialog or a download fallback, a guard against overwriting the opened file, and handling of a cancelled dialog. Reopening restores the stored positions and tolerates layouts that no longer match the diagram (AC3, AC4, AC5, AC6, AC8, AC9, AC10).",
+        "depends_on": "Open, render and drag Mermaid flowchart shapes"
+      }
+    ]
+  }
+}
