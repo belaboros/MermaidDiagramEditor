@@ -1,0 +1,798 @@
+{
+  "schema": "sdlc-factory/code-review-final@1",
+  "passed": true,
+  "decision": "approve",
+  "gate_decision": {
+    "gate": "code-review.check",
+    "decision": "approve",
+    "source": "hitl",
+    "rationale": "User approved check round: CR-001..CR-008 resolved, no new findings"
+  },
+  "gates": [
+    {
+      "gate": "code-review.final",
+      "decision": "request-changes",
+      "source": "hitl",
+      "rationale": "User chose Fix recommended: CR-001..CR-008 fix-now (CR-008 amend spec.md to AR-9), CR-009..CR-025 fix-later"
+    },
+    {
+      "gate": "code-review.check",
+      "decision": "approve",
+      "source": "hitl",
+      "rationale": "User approved check round: CR-001..CR-008 resolved, no new findings"
+    }
+  ],
+  "reviewed_head": "ae29380bf284fc9533eb865ab2c408434e8aca9d",
+  "rounds": [
+    "final",
+    "check"
+  ],
+  "rationale": "All 8 fix-set blocking findings resolved: CR-005 by a chord-normal fan offset with reversed-pair negation in view.ts, CR-001/002/003/004/006/007 by new e2e, unit tests and fixtures (fixes land in test files; cited source re-read unchanged at HEAD), CR-008 by a recorded decision with spec.md amended. Confidence medium: test-gap fixes sit outside the cited source paths, the CR-006 tooltip fixture also carries a callback so getTooltip is not isolated, and tests were not run here (Stage 7). No advisory ids in the fix set; brief at code-review-brief.local.md.",
+  "confidence": "low",
+  "check_confidence": "medium",
+  "risk_flags": [],
+  "open": 0,
+  "closed": {
+    "fixed": 7,
+    "moot": 0,
+    "decided": 1,
+    "wont_fix": 0
+  },
+  "findings": [
+    {
+      "id": "CR-001",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/app.ts",
+      "line": 190,
+      "title": "Wheel zoom anchor not verified end to end",
+      "problem": "Broken-verification gap: the e2e test 'wheel zooms around the pointer' (e2e/smoke.spec.ts:140) asserts only that node C grew and that Fit restores the view; it never checks that the diagram point under the pointer stays fixed. The caller's canvas-relative mapping (clientX - r.left, clientY - r.top) is untested; tests/viewport.test.ts covers zoomAt only with an explicit pointer.",
+      "impact": "Spec Viewport/AC3 require zoom around the pointer. Dropping the r.left/r.top offset (off by the toolbar height) or anchoring at the canvas centre would ship unnoticed. Consumer: the canvas wheel handler at src/app.ts:183-194.",
+      "recommendation": "In the e2e wheel test, map the pointer's screen point through rendered.root.getScreenCTM().inverse() before and after the wheel and assert both diagram coordinates stay within ~1 unit (or assert a node under the pointer keeps its screen position).",
+      "status": "resolved",
+      "check_notes": "e2e wheel test maps an off-origin pointer (30%/70% of canvas) through root.getScreenCTM().inverse() before/after wheel, asserts <1 unit drift; app.ts:183-194 unchanged at HEAD.",
+      "fix": {
+        "change": "Wheel e2e test now maps the pointer (away from the canvas origin) through root.getScreenCTM().inverse() before and after the wheel and asserts the diagram point stays within 1 unit",
+        "test": "e2e/smoke.spec.ts 'wheel zooms around the pointer and Fit returns to the fitted view'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-002",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/fileOpen.ts",
+      "line": 26,
+      "title": "Picker cancel and error paths untested",
+      "problem": "Regression gap: no test covers cancelling the File System Access picker (AbortError -> null), a non-abort picker error (src/app.ts:162 shows 'The file could not be opened.'), or the fallback input's 'cancel' event. Every picker test resolves a handle or deletes the API; greps for AbortError and 'could not be opened' in tests/ and e2e/ find nothing.",
+      "impact": "Cancelling Open is a routine user action. If the AbortError check were dropped or inverted, every cancelled dialog would show an error; losing the generic catch would leave an unhandled rejection with no message. Consumer: Open button -> openFromPicker (src/app.ts:159-169).",
+      "recommendation": "Add smoke specs where the showOpenFilePicker stub rejects with new DOMException('', 'AbortError') (assert #message is empty and current() unchanged) and with another error (assert #message is 'The file could not be opened.'); optionally dispatch 'cancel' on the fallback input.",
+      "status": "resolved",
+      "check_notes": "Stubbed-picker smoke specs: AbortError -> empty #message, current() unchanged; generic error -> 'The file could not be opened.'. fileOpen.ts AbortError path re-read at HEAD. Optional input 'cancel' not added.",
+      "fix": {
+        "change": "Added smoke specs for a picker rejecting with AbortError (no message, diagram unchanged) and with a generic error ('The file could not be opened.', diagram unchanged)",
+        "test": "e2e/smoke.spec.ts 'cancelling the picker shows no message and keeps the open diagram', 'a picker error shows a message and keeps the open diagram'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-003",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/fileOpen.ts",
+      "line": 31,
+      "title": "Readwrite request not asserted in AC7 test",
+      "problem": "Regression gap: the only File System Access test (e2e/smoke.spec.ts:217) stubs requestPermission to resolve 'denied' and asserts nothing about the call; nothing checks that mode 'readwrite' is requested, and nothing covers requestPermission throwing.",
+      "impact": "AC7 and the sibling save-and-restore story depend on a readwrite handle. Dropping the call, changing the mode to 'read', or removing the try/catch (so a throwing permission request leaves the file unopened) would all ship with the current test still green. Consumer: openFromPicker at src/app.ts:159.",
+      "recommendation": "In the AC7 smoke spec record the requestPermission argument and expect it toEqual({ mode: 'readwrite' }); add a variant where requestPermission rejects (e.g. SecurityError DOMException) and assert current().name is 'basic.mmd' and the handle is kept.",
+      "status": "resolved",
+      "check_notes": "AC7 spec records requestPermission args and expects [{mode:'readwrite'}]; new variant with SecurityError throw asserts handle kept and file opened. fileOpen.ts try/catch re-read at HEAD.",
+      "fix": {
+        "change": "AC7 spec records requestPermission arguments and expects [{ mode: 'readwrite' }]; new variant where requestPermission throws SecurityError still opens basic.mmd and keeps the handle",
+        "test": "e2e/smoke.spec.ts 'a declined readwrite permission ... (AC7)', 'a throwing readwrite request still opens the file and keeps the handle'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-004",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/geometry.ts",
+      "line": 38,
+      "title": "RL and BT directions never tested",
+      "problem": "Regression gap: only LR (basic.mmd) and the TB default reach parseModel/edgeCurve in tests; no RL or BT diagram is exercised (tests/geometry.test.ts edgeCurve cases are LR/TB, tests/mermaidAdapter.test.ts parses LR and TB only). toDirection (src/mermaidAdapter.ts:37) and the RL/BT nominal sign (src/geometry.ts:38) are unverified.",
+      "impact": "If RL/BT were mapped to TB or the nominal sign inverted, dragged edges in RL/BT diagrams would get the wrong tangent direction with every test green. Consumer: DiagramView.placeNode edge redraw (src/view.ts:127).",
+      "recommendation": "In tests/mermaidAdapter.test.ts assert direction 'RL' for `flowchart RL\\n A-->B` and 'BT' for `flowchart BT\\n A-->B`; in tests/geometry.test.ts add edgeCurve cases for 'RL' and 'BT', including coincident centres (delta 0) to pin the nominal sign.",
+      "status": "resolved",
+      "check_notes": "mermaidAdapter test asserts RL/BT from direction-rl/bt fixtures; geometry tests cover RL/BT tangents and delta-0 nominal sign for all four directions.",
+      "fix": {
+        "change": "Added RL/BT direction fixtures asserted through parseModel, and edgeCurve RL/BT tangent cases plus zero flow-axis delta cases pinning the nominal sign for all four directions",
+        "test": "tests/mermaidAdapter.test.ts 'keeps RL and BT directions'; tests/geometry.test.ts RL/BT and nominal-sign cases"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-005",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/geometry.ts",
+      "line": 43,
+      "title": "Parallel-edge fan offset ignores edge direction",
+      "problem": "edgeCurve adds fanOffset to the control points on the layout's fixed cross axis (y for LR/RL, x for TB/BT), not along the normal of the p0->p3 chord, and all fanned edges share the same p0/p3. When a user drags one node of a multi-edge pair onto the cross axis (e.g. A directly above B in an LR diagram), the offset runs along the edge, so the parallel curves and their midpoint labels collapse onto each other.",
+      "impact": "Spec Dragging requires several edges between one pair to be fanned apart by a perpendicular offset. Reached on every drag move via DiagramView.placeNode (src/view.ts:127); multiple relations between two classes become indistinguishable after an ordinary rearrangement.",
+      "recommendation": "Offset c1/c2 by fanOffset along the unit normal of the p0->p3 chord instead of the fixed layout cross-axis, with the normal oriented from the sorted pair key so A->B and B->A still separate; add a geometry test with two fanned edges between nodes aligned on the cross axis (e.g. A directly above B in LR) asserting the curves stay apart.",
+      "status": "resolved",
+      "check_notes": "geometry.ts edgeCurve offsets c1/c2 along chord unit normal (cross-axis fallback for len 0); view.ts negates offset when from>to, consistent with sorted pair key; cross-axis and A->B/B->A tests added.",
+      "fix": {
+        "change": "edgeCurve offsets control points along the unit normal of the p0->p3 chord (layout cross axis only for coincident borders); view.ts negates the offset for edges against the sorted pair order so A->B and B->A still separate",
+        "test": "tests/geometry.test.ts 'fans parallel edges apart perpendicular to the chord, even on the cross axis', 'separates A->B and B->A ...'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-006",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/mermaidAdapter.ts",
+      "line": 66,
+      "title": "Callback and tooltip click detection untested",
+      "problem": "Regression gap: click.mmd uses only the URL form, which sets vertex.link. The callback form (`click B call foo()`, which only adds the 'clickable' class per mermaidSelectors.ts:35) and the getTooltip branch are never exercised; greps for 'call ' and getTooltip in tests/ and e2e/ find nothing.",
+      "impact": "Dropping `v.classes.some(isClickable)` or the getTooltip check would let callback- or tooltip-only click diagrams open instead of being refused (AC4), and the click.mmd test would still pass. Consumer: validate() click refusal (src/validate.ts:49) via app.open.",
+      "recommendation": "Add a fixture with `click B call foo()` (no URL) and one with a tooltip-only click, and assert model.flags.clicks is true and flags.styling is false in tests/mermaidAdapter.test.ts.",
+      "status": "resolved",
+      "check_notes": "click-callback and click-tooltip fixtures assert clicks true, styling false. Tooltip fixture also has a callback, so getTooltip is not isolated; Mermaid tooltips need a link or callback.",
+      "fix": {
+        "change": "Added click-callback.mmd and click-tooltip.mmd fixtures (callback form, no URL); asserted flags.clicks true and flags.styling false",
+        "test": "tests/mermaidAdapter.test.ts 'flags a callback click without a URL'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-007",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/mermaidAdapter.ts",
+      "line": 70,
+      "title": "linkStyle default refusal branch untested",
+      "problem": "Regression gap: the `linkStyle default ...` detection via edges.defaultStyle/defaultInterpolate is marked 'per typings, not spiked' (mermaidSelectors.ts:27) and has no fixture; linkstyle.mmd uses only `linkStyle 0`, which goes through edges[i].style. Mermaid 11.17.2's FlowDB does store both on this.edges (chunk-SHT3W25Y.mjs:349,367), so the branch works today but is unguarded.",
+      "impact": "If the check regresses, files using `linkStyle default` open instead of being refused (AC4), and the custom edge redraw ignores their styling. Consumer: validate() linkstyle refusal (src/validate.ts:46) via app.open.",
+      "recommendation": "Add a fixture `flowchart TB\\n  A --> B\\n  linkStyle default stroke:red` (and one with `linkStyle default interpolate basis`) and assert parseModel(...).model.flags.linkStyle is true in tests/mermaidAdapter.test.ts; drop the 'not spiked' note in mermaidSelectors.ts once covered.",
+      "status": "resolved",
+      "check_notes": "linkstyle-default and linkstyle-default-interpolate fixtures assert flags.linkStyle true; 'not spiked' note replaced in mermaidSelectors.ts.",
+      "fix": {
+        "change": "Added linkstyle-default.mmd and linkstyle-default-interpolate.mmd fixtures asserting flags.linkStyle; replaced the 'not spiked' note in mermaidSelectors.ts",
+        "test": "tests/mermaidAdapter.test.ts 'flags linkStyle default'"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-008",
+      "kind": "decision",
+      "severity": "critical",
+      "triage": "decision_needed",
+      "file": "src/viewport.ts",
+      "line": 15,
+      "title": "Zoom floor drops below spec's 10%",
+      "problem": "spec.md (Viewport; decision 'Zoom clamped to 10%-400% over unlimited zoom') clamps zoom to 10%-400%, but minScaleFor returns Math.min(MIN_ZOOM, fitScale) and fit() applies no lower bound, so large diagrams fit and wheel-zoom below 10%; tests/viewport.test.ts asserts a 0.05 floor. The plan's AR-9 note (approved at plan.approved) changed the floor to satisfy AC1's fitted view, but spec.md was not amended.",
+      "impact": "Shipped behaviour deviates from an approved spec requirement (business_review: partial), and the spec and the approved plan now disagree on which is authoritative; the fix direction needs human intent.",
+      "recommendation": "A human confirms the plan's AR-9 deviation: either amend spec.md (Viewport paragraph and the 'Zoom clamped to 10%-400%' decision) to 'never below 10%, except the fit scale for diagrams that do not fit at 10%', or clamp fit() and zoomAt at 0.1 and accept that AC1's fitted view cannot contain very large diagrams.",
+      "status": "decided",
+      "check_notes": "fix_evidence decision: keep AR-9 floor, amend spec; spec.md line 34 Viewport and line 84 decision now state the fit-scale exception.",
+      "fix": {
+        "change": "Decision (a): kept the AR-9 zoom floor; amended spec.md Viewport paragraph and the 'Zoom clamped to 10%-400%' decision to 'never below 10%, except the fit scale for diagrams that do not fit at 10%'",
+        "test": "n/a (existing tests/viewport.test.ts already pins the fit-scale floor)"
+      },
+      "decision": {
+        "outcome": "(a) Keep the current zoom behaviour (plan AR-9) and amend spec.md: never below 10%, except the fit scale for diagrams that do not fit at 10%.",
+        "rationale": "The user approved the AR-9 plan change at plan.approved and chose 'Fix recommended' at the code-review gate, whose CR-008 action was 'amend spec.md to the AR-9 zoom rule'. A fitted view of very large diagrams (AC1) needs a floor below 10%. spec.md's Viewport paragraph and the zoom-clamp decision line were amended to match."
+      },
+      "disposition": {
+        "rationale": "recommended action accepted: amend spec.md to the AR-9 zoom rule the user approved at plan.approved",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-009",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "e2e/smoke.spec.ts",
+      "line": 103,
+      "title": "Redundant edge-end assertion in drag smoke test",
+      "problem": "`hypot(e1-e0) + hypot(s1-s0) > 50` already follows from line 102's `hypot(s1-s0) > 50`, so it checks nothing about the far edge end despite the comment 'the edge end point was redrawn'.",
+      "impact": "No behaviour consequence: line 102 still verifies the attached end moved (AC9). The misleading assertion only suggests coverage that is not there.",
+      "recommendation": "Drop line 103 or replace it with a real assertion about the unattached end (e.g. that e1 stays at B's border).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-010",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 81,
+      "title": "Zero-size canvas yields zero scale and NaN",
+      "problem": "fitView passes canvas.clientWidth/clientHeight straight into fit(); with a zero dimension fit returns scale 0, minScaleFor(0) is 0, and the next zoomAt -> toDiagram divides by 0, writing NaN into the viewport transform.",
+      "impact": "Trigger is narrow: #canvas has zero height or width at commit or Fit (window shorter than the toolbar or canvas hidden). The diagram becomes invisible and zoom stays stuck until a Fit in a normally sized window.",
+      "recommendation": "In fitView return early (or keep the current view) when canvas.clientWidth <= 0 || canvas.clientHeight <= 0, and floor minScale at a positive value.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-011",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 97,
+      "title": "Failure after canvas swap loses previous diagram",
+      "problem": "commit replaces #canvas children and disposes the previous view before attachDrag and fitView run; if either threw, open's catch shows 'could not be displayed' while the old diagram is already gone and `shown` already points at the new state. The AR-2 'render failure keeps the current diagram' guarantee covers only failures before commit.",
+      "impact": "Reachability unconfirmed: attachDrag only registers listeners and getBBox on an attached SVG does not normally throw, so no concrete trigger was found.",
+      "recommendation": "Do the throwing work (fit computation, drag wiring) before canvas.replaceChildren, or restore the previous Shown on failure.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-012",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 113,
+      "title": "Refused later open cancels a pending valid open",
+      "problem": "`latest` is bumped before the extension check (line 119), so opening a slow valid file and then a refused file (e.g. .txt) discards the valid render and shows only the refusal.",
+      "impact": "Narrow trigger: a second Open must complete while the first is still rendering. Neither file ends up open; the user reopens the valid file.",
+      "recommendation": "Bump the token only once a file passes the extension check (and possibly validation), or document that the latest attempt always wins.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-013",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 189,
+      "title": "Wheel zoom ignores deltaMode",
+      "problem": "The wheel handler treats deltaY as pixels; with deltaMode LINE or PAGE (Firefox mouse wheels report deltaY ~3 lines) each notch zooms about 0.5%.",
+      "impact": "Affects only browsers outside the fully supported Chrome/Edge platform; there wheel zoom is effectively broken. Workaround: Fit plus pan, or use Chrome/Edge.",
+      "recommendation": "Normalise: const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-014",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/fileOpen.ts",
+      "line": 54,
+      "title": "Input fallback never settles without cancel event",
+      "problem": "openWithInput resolves only on 'change' or 'cancel'. In a browser that does not fire 'cancel' on file inputs, dismissing the dialog leaves the promise pending and the hidden input in <body>; each later Open adds another.",
+      "impact": "Narrow trigger: the fallback runs only without showOpenFilePicker, and current Firefox and Safari do fire 'cancel'; only older browsers leak inputs and a pending promise.",
+      "recommendation": "Remove any previous pending input before appending a new one, and/or resolve(null) on a window focus without a change.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-015",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/geometry.ts",
+      "line": 71,
+      "title": "translatePath misreads compact arc flags",
+      "problem": "The number tokenizer reads arc flags written without separators (e.g. 'A3,3 0 011 7,8') as one number, so A-command argument groups misalign and the self-loop path is corrupted or NaN.",
+      "impact": "Reachability unconfirmed: translatePath runs only on Mermaid's own self-loop paths, which are built from M/C/L curves; no arc-emitting trigger was found.",
+      "recommendation": "Tokenize A-command flag positions as single 0/1 characters before the generic number match, or reject arcs explicitly.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-016",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/main.ts",
+      "line": 34,
+      "title": "Test hook window.__mde ships in production",
+      "problem": "window.__mde (mermaid, app.open, renderView, selectors, ...) is exposed in every build, though the header comment says it exists for the e2e specs.",
+      "impact": "No behaviour consequence today: it exposes nothing a page script could not already reach. It widens the global surface and couples e2e specs to a production global.",
+      "recommendation": "Expose the hook only in dev/test builds (e.g. behind import.meta.env.MODE !== 'production' or a Vite define), together with the __mdeTest seam.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-017",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/mermaidAdapter.ts",
+      "line": 81,
+      "title": "Raw diagram type shares field with normalised type",
+      "problem": "For non 'flowchart-v2' diagrams parseModel copies Mermaid's raw diagram.type into model.type, which validate compares with the normalised 'flowchart'. A diagram whose raw type is literally 'flowchart' (Mermaid's legacy dagre-d3 detector id) would pass validation with an empty nodes/edges model and commit with no node mapping.",
+      "impact": "Reachability unconfirmed: the legacy detector needs a dagre-d3 renderer config, which the app never sets and stripHeaders removes from the file; no live trigger was built.",
+      "recommendation": "Keep raw and normalised types apart, e.g. model.type = 'unsupported' plus a separate rawType for the message.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-018",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/mermaidAdapter.ts",
+      "line": 141,
+      "title": "Edge mapping relies on a second identical parse",
+      "problem": "renderView re-parses the text (getFlowDb) after mermaid.render to obtain edge ids; element mapping assumes both parses produce identical ids, which is neither checked nor documented.",
+      "impact": "Reachability unconfirmed: same input to the pinned Mermaid should give the same ids, and an unmapped edge already fails loudly at line 156; a silent mis-mapping trigger was not found.",
+      "recommendation": "Document the assumption next to getFlowDb, or assert the re-parsed edge count and endpoints match the model before mapping.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-019",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/validate.ts",
+      "line": 37,
+      "title": "flowchart-elk refusal message reads contradictory",
+      "problem": "A `flowchart-elk` diagram is refused with 'Diagram type \"flowchart-elk\" is not supported; only flowcharts can be opened.', which from the user's view calls a flowchart not a flowchart.",
+      "impact": "Narrow trigger (an ELK-layout header); the refusal itself is correct and the user can switch the header to `flowchart`.",
+      "recommendation": "Special-case flowchart variants, e.g. 'The ELK flowchart layout is not supported; use a plain `flowchart` or `graph` header.'",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-020",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/view.ts",
+      "line": 78,
+      "title": "Edges with unknown endpoints skipped silently",
+      "problem": "An edge whose endpoint is not in model.nodes is skipped by `edgesOf.get(...)?.push` with no error, so dragging would never redraw it.",
+      "impact": "Reachability unconfirmed: Mermaid creates a vertex for every edge endpoint, so no trigger was found; the risk is a silent failure if that ever changes.",
+      "recommendation": "Throw (or log) when an edge endpoint has no node entry instead of optional-chaining past it.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-021",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/view.ts",
+      "line": 103,
+      "title": "shape() non-null assertions on mutable positions",
+      "problem": "shape() uses `this.size.get(id)!` and `this.opened.positions[id]` unchecked; app.current() exposes opened.positions, so a caller that deletes or replaces entries makes placeNode throw a TypeError.",
+      "impact": "Reachability unconfirmed: no caller in this change mutates positions; the sibling save-and-restore story is the likely first writer.",
+      "recommendation": "Fail with a clear error when a position or size is missing, or expose positions read-only through current().",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-022",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/view.ts",
+      "line": 152,
+      "title": "Second pointer on a node starts a pan mid-drag",
+      "problem": "When a drag is active, a pointerdown on another node returns at `if (e.button !== 0 || drag) return;` without stopPropagation, so it bubbles to the canvas handler (src/app.ts pointerdown), which starts a pan because `panning` is null.",
+      "impact": "Narrow trigger: a second simultaneous pointer (multi-touch, pen plus mouse). The viewport pans under the dragged node, which jumps until the next move event.",
+      "recommendation": "In the node pointerdown handler call e.stopPropagation() before returning when a drag is already active.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-023",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "tests/validate.test.ts",
+      "line": 64,
+      "title": "Refusal-order test leaves part of the order unchecked",
+      "problem": "The test 'checks in order: not-flowchart, subgraph, styling, linkstyle, click, shape' never checks that shape is reported when all flags are false, or that linkstyle wins over click with only those two set.",
+      "impact": "Part of the claimed precedence could regress unnoticed; each refusal reason itself is still tested individually.",
+      "recommendation": "Add the missing pairwise cases (linkstyle+click -> linkstyle; only a bad shape -> shape).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-024",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "tsconfig.json",
+      "line": 23,
+      "title": "Build never type-checks tests and configs",
+      "problem": "tsconfig include: [\"src\"] means `npm run build` (tsc) never type-checks tests/, e2e/, vite.config.ts or playwright.config.ts; vitest does not type-check either.",
+      "impact": "Type errors in specs (window.__mde typings, `as any`) go unnoticed until runtime; no production behaviour is affected.",
+      "recommendation": "Add a tsconfig for tests/e2e/configs (or widen include) and run `tsc --noEmit -p` on it in the test script.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-025",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "vite.config.ts",
+      "line": 9,
+      "title": "passWithNoTests can hide a broken test glob",
+      "problem": "vitest passWithNoTests: true lets a broken include glob or a moved tests folder report success with zero tests run.",
+      "impact": "Narrow trigger (a test-layout change); the unit suite would silently stop running.",
+      "recommendation": "Remove passWithNoTests now that tests exist.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    }
+  ],
+  "deferred": [],
+  "coverage_graded_at": "final",
+  "business_review": [
+    {
+      "kind": "spec",
+      "item": "Approach A: mermaid.render, node boxes from SVG, move groups, redraw attached edges; version pinned, SVG knowledge in adapter",
+      "status": "pass",
+      "notes": "mermaidAdapter.ts renderView + view.ts placeNode; mermaid pinned 11.17.2; selectors in mermaidSelectors.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "Open uses showOpenFilePicker (.mmd/.mermaid), requests readwrite, keeps FileSystemFileHandle",
+      "status": "pass",
+      "notes": "fileOpen.ts openFile; handle stored on OpenedDiagram"
+    },
+    {
+      "kind": "spec",
+      "item": "Without the API fall back to <input type=file> with no handle",
+      "status": "pass",
+      "notes": "fileOpen.ts openWithInput; smoke test deletes showOpenFilePicker"
+    },
+    {
+      "kind": "spec",
+      "item": "File with another extension refused with a message",
+      "status": "pass",
+      "notes": "extensionRefusal before parsing; smoke notes.txt case"
+    },
+    {
+      "kind": "spec",
+      "item": "Original text kept; render copy strips front-matter and %%{...}%% directives; %% comments allowed",
+      "status": "pass",
+      "notes": "headers.ts stripHeaders; headers.test.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse when Mermaid parse fails",
+      "status": "pass",
+      "notes": "parseModel ok:false -> parseRefusal; invalid.mmd test"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse non-flowchart/graph diagram types",
+      "status": "pass",
+      "notes": "validate.ts not-flowchart; sequence.mmd test"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse subgraphs",
+      "status": "pass",
+      "notes": "flags.subgraphs; subgraph.mmd test"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse style, classDef, class or ::: styling",
+      "status": "pass",
+      "notes": "flags.styling; style/classdef/class-shorthand fixtures"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse linkStyle and edge styling/animation properties",
+      "status": "pass",
+      "notes": "flags.linkStyle + edgeHasStyleProps; linkstyle.mmd, edge-anim.mmd tests"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse click/link/tooltip handlers",
+      "status": "pass",
+      "notes": "flags.clicks; click.mmd test (URL form only)"
+    },
+    {
+      "kind": "spec",
+      "item": "Refuse any node shape other than a plain rectangle",
+      "status": "pass",
+      "notes": "shape normalised to rect; rounded/rhombus tests"
+    },
+    {
+      "kind": "spec",
+      "item": "Checks run on Mermaid's parsed model, not text regexes",
+      "status": "pass",
+      "notes": "flags from FlowDB in buildFlowModel"
+    },
+    {
+      "kind": "spec",
+      "item": "Refused file never replaces the shown diagram nor shows a partial one",
+      "status": "pass",
+      "notes": "off-screen render, commit only on success for latest token; smoke AR-2"
+    },
+    {
+      "kind": "spec",
+      "item": "mermaid.initialize({startOnLoad:false, securityLevel:'strict'}) with version pinned",
+      "status": "pass",
+      "notes": "main.ts + ensureInitialized; package.json 11.17.2"
+    },
+    {
+      "kind": "spec",
+      "item": "Initial view fits the whole diagram; Fit button returns to it",
+      "status": "pass",
+      "notes": "commit -> fitView; fitBtn; smoke test"
+    },
+    {
+      "kind": "spec",
+      "item": "Background drag pans",
+      "status": "pass",
+      "notes": "canvas pointer handlers with capture; smoke test"
+    },
+    {
+      "kind": "spec",
+      "item": "Wheel zooms around the pointer, clamped to 10%-400%",
+      "status": "partial",
+      "notes": "minScaleFor/fit allow scales below 0.1 for large diagrams (plan AR-9; spec not amended) -> CR-008"
+    },
+    {
+      "kind": "spec",
+      "item": "Diagram area unbounded; every part reachable; shape droppable anywhere",
+      "status": "pass",
+      "notes": "transform viewport, no pan bounds"
+    },
+    {
+      "kind": "spec",
+      "item": "Pointer-down on a shape drags with capture, follows pointer at any zoom, stays where released",
+      "status": "pass",
+      "notes": "view.ts attachDrag; smoke drag test"
+    },
+    {
+      "kind": "spec",
+      "item": "Attached edges redrawn as border-to-border cubic Bezier, tangents along flow",
+      "status": "pass",
+      "notes": "geometry.ts edgeCurve; geometry.test.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "Redrawn path keeps class and markers; label moves to midpoint; stays redrawn",
+      "status": "pass",
+      "notes": "only d rewritten; view.spec.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "Self-loop moves rigidly with its node",
+      "status": "pass",
+      "notes": "translatePath of original d; view.spec.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "Several edges between one pair fanned apart by a small perpendicular offset",
+      "status": "pass",
+      "notes": "fanOffsets(12); offset axis is layout-fixed, see CR-005"
+    },
+    {
+      "kind": "spec",
+      "item": "Position map types Point/Positions/OpenedDiagram; seeded on open, updated on drop, JSON-serialisable",
+      "status": "pass",
+      "notes": "positions.ts; positions.test.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "AC1: valid flowchart shows every node and relation in Mermaid's layout, fitted",
+      "status": "pass",
+      "notes": "renderView maps every node/edge; smoke test"
+    },
+    {
+      "kind": "spec",
+      "item": "AC2: dragged shape stays; attached relations follow as curves; unattached keep Mermaid drawing",
+      "status": "pass",
+      "notes": "placeNode per move; view.spec.ts dChanged checks"
+    },
+    {
+      "kind": "spec",
+      "item": "AC3: pan, wheel zoom around pointer, Fit restores; every part reachable",
+      "status": "pass",
+      "notes": "app.ts handlers; zoom-floor deviation in the Viewport row"
+    },
+    {
+      "kind": "spec",
+      "item": "AC4: invalid/unsupported files refused with reason-specific message; no partial diagram",
+      "status": "pass",
+      "notes": "validate.ts messages via textContent"
+    },
+    {
+      "kind": "spec",
+      "item": "AC5: refused file leaves the open diagram and dragged positions unchanged",
+      "status": "pass",
+      "notes": "refusals return before commit; smoke test"
+    },
+    {
+      "kind": "spec",
+      "item": "AC6: %%{init}%% directive or front-matter ignored; %% comments allowed",
+      "status": "pass",
+      "notes": "stripHeaders; smoke + headers tests"
+    },
+    {
+      "kind": "spec",
+      "item": "AC7: Chrome/Edge keeps a readwrite handle; other browsers open without one",
+      "status": "pass",
+      "notes": "fileOpen.ts; readwrite request itself untested, see CR-003"
+    },
+    {
+      "kind": "spec",
+      "item": "AC8: positions holds every node centre in diagram units, updated on drop",
+      "status": "pass",
+      "notes": "view.ts drawnCentre/placeNode; view.spec.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "AC9: Vitest covers validation, headers, geometry, positions; Playwright smoke drags and checks edge end",
+      "status": "pass",
+      "notes": "tests/*.test.ts; e2e/smoke.spec.ts drag test"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no saving, file rewrite or restore",
+      "status": "pass",
+      "notes": "no write calls"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no node/relation editing or manual re-routing",
+      "status": "pass",
+      "notes": "translation + automatic redraw only"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no Markdown fenced blocks or multi-diagram files",
+      "status": "pass",
+      "notes": "extension gate .mmd/.mermaid"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no undo/redo, multi-select, snapping or keyboard moving",
+      "status": "pass",
+      "notes": "none present"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no UI framework; TypeScript + Vite + Vitest + Playwright",
+      "status": "pass",
+      "notes": "plain DOM; package.json devDependencies"
+    }
+  ],
+  "standards_review": [
+    {
+      "kind": "commit-format",
+      "status": "na",
+      "notes": "Standards audit not expected this round (profile/no guides)."
+    },
+    {
+      "kind": "code-quality",
+      "status": "na",
+      "notes": "Standards audit not expected this round (profile/no guides)."
+    },
+    {
+      "kind": "security",
+      "status": "na",
+      "notes": "Standards audit not expected this round (profile/no guides)."
+    }
+  ],
+  "final_round": {
+    "decision": "request-changes",
+    "rationale": "All four lenses ran against spec.md; standards audit was not expected this round (no gap). 25 findings: 8 blocking, including 1 decision_needed (CR-008: zoom floor below the spec's 10%, approved in plan AR-9 but spec.md not amended), 6 test gaps and 1 fan-offset defect, plus 17 advisory; 0 deferred; 11 dismissed (code-review-dismissed.local.md). Confidence is low because a decision_needed item remains.",
+    "confidence": "low",
+    "risk_flags": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "generated": "2026-11-28T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 5, "label": "XL" },
+    "requirements_clarity": { "score": 3, "label": "M" },
+    "technical_risk":       { "score": 4, "label": "L" },
+    "file_change_estimate": { "score": 6, "label": "XXL" },
+    "dependencies":         { "score": 5, "label": "XL" },
+    "affected_layers":      { "score": 3, "label": "M" }
+  },
+  "total": 26,
+  "size": "L",
+  "band_range": "21-26",
+  "files_changed": 50,
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "component_scope", "reason": "Greenfield app built from scratch: 12 new source modules (app shell/pipeline, file open, header stripping, Mermaid adapter plus DOM/flowDb selectors, model, validation/refusals, position seeding, geometry for curved edges and fan-out, DiagramView drag, viewport pan/zoom). Several new abstractions (RenderedView, DiagramView, Refusal pipeline with latest-open token)." },
+    { "dimension": "technical_risk", "reason": "No in-repo precedent. Relies on Mermaid 11.17.2 internals (getDiagramFromText, flowDb vertices/edges, edge field allow-list, rendered DOM id conventions), pinned to an exact version for that reason. SVG CTM-based drag and edge re-curving is non-trivial. Untrusted file text is an injection surface, but it is covered by Mermaid securityLevel 'strict' plus textContent-only messages, so the sanitization floor/bump was not applied. A fixture-driven refusal suite (22 .mmd fixtures plus unit and e2e tests) is part of the L score." },
+    { "dimension": "file_change_estimate", "reason": "50 files in the diffstat, so XXL under the actual-mode mapping (16+). The count is inflated: 22 are small .mmd test fixtures and package-lock.json makes up much of the 5364 insertions. Even without those, about 26 source, test and config files would still score XXL." },
+    { "dimension": "dependencies", "reason": "One heavyweight runtime dependency (mermaid, exact-pinned, used through internal APIs) plus a new toolchain (vite, vitest, jsdom, typescript, @playwright/test). These are standard greenfield dev dependencies, so scored XL (one heavyweight) instead of the literal XXL for 3+ new." },
+    { "dimension": "affected_layers", "reason": "Browser-only client. The layers touched are UI (DOM/SVG view, toolbar), a service-like core (model, validate, geometry) and Infrastructure (build and test config). There is no API, persistence or external service." },
+    { "dimension": "total", "reason": "26 is the top of L, one point below XL. The borderline rule leans higher because Component Scope is XL. It was held at L because the file and dependency counts are inflated by greenfield scaffolding (fixtures, lockfile, toolchain). The nearest calibration example, bundled L 'add-provider-with-configuration-ui' (22), has a similar multi-module scope with established patterns. This work has no precedent and more files, which puts it at the top of L." }
+  ],
+  "red_flags_applied": [],
+  "split_recommendation": null
+}

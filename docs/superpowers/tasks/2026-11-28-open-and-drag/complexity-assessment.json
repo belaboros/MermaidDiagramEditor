@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Scaffold a greenfield browser app that opens a local Mermaid flowchart file, renders it with Mermaid's automatic layout, refuses invalid or unsupported files, and lets the user drag shapes (with attached relation lines following) on a pan/zoom canvas, keeping positions in memory only.",
+  "generated": "2026-11-28T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 4, "label": "L" },
+    "requirements_clarity": { "score": 3, "label": "M" },
+    "technical_risk":       { "score": 5, "label": "XL" },
+    "file_change_estimate": { "score": 5, "label": "XL" },
+    "dependencies":         { "score": 5, "label": "XL" },
+    "affected_layers":      { "score": 3, "label": "M" }
+  },
+  "total": 25,
+  "size": "L",
+  "size_legend": {
+    "XS": "6-9 — < half day — plan directly",
+    "S": "10-14 — 1 day — plan directly",
+    "M": "15-20 — 2-3 days — brainstorm first",
+    "L": "21-26 — 4-5 days — brainstorm first",
+    "XL": "27-31 — > 1 sprint — recommend splitting",
+    "XXL": "32-36 — > 1 sprint — must split"
+  },
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "component_scope", "reason": "Several new components in one small browser app: app shell, file loader, input validator (diagram type, subgraph, style and shape checks), a Mermaid layout adapter, a diagram canvas model with drag and attached-edge recomputation, pan/zoom viewport and error display. These are new abstractions, but all in one app and one tier, so L rather than XL." },
+    { "dimension": "technical_risk", "reason": "There is no existing pattern: the project is greenfield and Mermaid ships no drag support. Whether Mermaid exposes computed node positions well enough to drive an interactive canvas is unconfirmed and needs a spike. Edges must stay connected during the drag. Base L, bumped to XL because AC4 and AC5 list specific refusal and error cases (non-Mermaid input, non-flowchart types, subgraphs, styles, non-rectangular shapes, the current diagram kept on a failed open) and no test template exists for those. Rendering user-supplied labels as SVG also needs Mermaid's strict security level." },
+    { "dimension": "file_change_estimate", "reason": "Everything is new: manifest, build and test config, HTML entry, roughly 6-8 source modules and their tests, so about 12-15 new files. Nothing is modified and the files are small, so XL rather than XXL, even though the project structure is being set up." },
+    { "dimension": "dependencies", "reason": "Mermaid is a heavyweight dependency (it brings its own layout and rendering stack). The scaffold adds a build tool and a test framework, and possibly a pan/zoom helper. In a greenfield project these are unlikely to conflict." },
+    { "dimension": "requirements_clarity", "reason": "The ACs are concrete and there are no open questions. M because the tech stack (language, framework, build and test tooling) is still undecided and D3 (does Mermaid expose layout positions) is deferred to planning." }
+  ],
+  "red_flags_applied": [],
+  "split_recommendation": null
+}

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "branch": "feature/open-and-drag",
+  "head": "ae29380bf284fc9533eb865ab2c408434e8aca9d",
+  "runner": "npm",
+  "started_at": "2026-11-28T21:46:29Z",
+  "completed_at": "2026-11-28T21:46:31Z",
+  "status": "PASSED",
+  "drift_detected": false,
+  "gates": [
+    {"id": "lint", "source": "guide", "status": "SKIPPED", "duration_ms": 0, "command": "npm run lint", "exit_code": null, "notes": "No 'lint' script in package.json.scripts; .ai-run/guides/quality-gates.md absent so fallback npm runner detection was used. No hooks (.husky, .pre-commit-config.yaml, lefthook.yml, .git/hooks/pre-commit) or CI configs found."},
+    {"id": "build", "source": "guide", "status": "PASS", "duration_ms": 880, "command": "npm run build", "exit_code": 0},
+    {"id": "unit", "source": "guide", "status": "PASS", "duration_ms": 1094, "command": "npm test", "exit_code": 0, "notes": "vitest: 6 files, 77 tests passed."},
+    {"id": "ui", "source": "guide", "status": "SKIPPED", "duration_ms": 0, "command": "npm run test:ui", "exit_code": null, "notes": "UI surface changed (index.html) but no configured UI test script; browser verification is a separate caller decision. package.json has an 'e2e' script (playwright test) that was not run because it is not the default UI gate command."}
+  ],
+  "failures": {}
+}
