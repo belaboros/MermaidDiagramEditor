@@ -7,6 +7,10 @@ export type Positions = Record<string, Point>;
 export interface OpenedDiagram {
   name: string;
   text: string;
+  /** The text as last read from or written to disk (BOM-less). */
+  onDisk: string;
+  bom: boolean;
+  utf8: boolean;
   handle?: FileSystemFileHandle;
   positions: Positions;
 }

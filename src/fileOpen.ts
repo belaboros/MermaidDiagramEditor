@@ -1,15 +1,15 @@
+import { decodeFile } from './decode';
+import type { PermissionHandle, PickerWindow } from './fsa';
+
 export interface PickedFile {
   name: string;
   text: string;
+  /** Absent means false. */
+  bom?: boolean;
+  /** Absent means true; false when the bytes were not valid UTF-8. */
+  utf8?: boolean;
   handle?: FileSystemFileHandle;
 }
-
-type PermissionHandle = FileSystemFileHandle & {
-  requestPermission?: (d: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>;
-};
-type PickerWindow = Window & {
-  showOpenFilePicker?: (o: { types: { accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle[]>;
-};
 
 /**
  * Lets the user pick a .mmd/.mermaid file. With the File System Access API the handle is kept
@@ -33,7 +33,7 @@ export async function openFile(): Promise<PickedFile | null> {
     // Declined or unsupported: the file still opens and the handle is kept.
   }
   const file = await handle.getFile();
-  return { name: file.name, text: await file.text(), handle };
+  return { name: file.name, ...decodeFile(await file.arrayBuffer()), handle };
 }
 
 function openWithInput(): Promise<PickedFile | null> {
@@ -49,7 +49,7 @@ function openWithInput(): Promise<PickedFile | null> {
       const file = input.files?.[0];
       done();
       if (!file) return resolve(null);
-      file.text().then((text) => resolve({ name: file.name, text }), reject);
+      file.arrayBuffer().then((bytes) => resolve({ name: file.name, ...decodeFile(bytes) }), reject);
     });
     input.addEventListener('cancel', () => {
       done();

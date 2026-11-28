@@ -133,7 +133,14 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
         rendered.dispose();
         return;
       }
-      const opened: OpenedDiagram = { name: file.name, text: file.text, positions: {} };
+      const opened: OpenedDiagram = {
+        name: file.name,
+        text: file.text,
+        onDisk: file.text,
+        bom: file.bom ?? false,
+        utf8: file.utf8 ?? true,
+        positions: {},
+      };
       if (file.handle) opened.handle = file.handle;
       const dv = new DiagramView(rendered, parsed.model, opened);
       commit(rendered, dv, opened);
