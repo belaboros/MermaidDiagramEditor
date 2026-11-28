@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mermaid Diagram Editor</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body { font: 14px system-ui, sans-serif; }
+      #app { display: flex; flex-direction: column; height: 100%; }
+      #toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #ccc; }
+      #message { flex: 1; color: #a00; white-space: pre-wrap; }
+      #canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
+    </style>
   </head>
   <body>
     <div id="app"></div>

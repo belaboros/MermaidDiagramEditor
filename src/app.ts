@@ -1,0 +1,203 @@
+import { stripHeaders } from './headers';
+import { parseModel as realParseModel, renderView as realRenderView, type RenderedView } from './mermaidAdapter';
+import { openFile as realOpenFile, type PickedFile } from './fileOpen';
+import type { OpenedDiagram } from './positions';
+import { extensionRefusal, parseRefusal, renderRefusal, validate } from './validate';
+import { DiagramView } from './view';
+import { fit, minScaleFor, pan, zoomAt, type View } from './viewport';
+
+export interface AppDeps {
+  openFile: typeof realOpenFile;
+  parseModel: typeof realParseModel;
+  renderView: typeof realRenderView;
+}
+
+export interface App {
+  /** Runs the open pipeline on an already-read file. Resolves when it has committed or given up. */
+  open(file: PickedFile): Promise<void>;
+  /** Asks the user for a file (Open button), then runs the pipeline. */
+  openFromPicker(): Promise<void>;
+  fit(): void;
+  current(): OpenedDiagram | null;
+  view(): RenderedView | null;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const WHEEL_ZOOM_RATE = 0.0015;
+
+interface Shown {
+  opened: OpenedDiagram;
+  rendered: RenderedView;
+  /** Pan/zoom transform lives here: between the svg and everything Mermaid drew (root included). */
+  viewport: SVGGElement;
+  view: View;
+  minScale: number;
+}
+
+/**
+ * Builds the page inside `root`: Open/Fit toolbar, #message and #canvas. Pipeline:
+ * extension → stripHeaders → parseModel → validate → renderView (off-screen) → DiagramView → commit.
+ * Only commit touches the screen, and only for the latest open.
+ */
+export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
+  const { openFile, parseModel, renderView }: AppDeps = {
+    openFile: realOpenFile,
+    parseModel: realParseModel,
+    renderView: realRenderView,
+    ...deps,
+  };
+
+  const toolbar = document.createElement('div');
+  toolbar.id = 'toolbar';
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button';
+  openBtn.textContent = 'Open';
+  const fitBtn = document.createElement('button');
+  fitBtn.type = 'button';
+  fitBtn.textContent = 'Fit';
+  const message = document.createElement('div');
+  message.id = 'message';
+  message.setAttribute('aria-live', 'polite');
+  toolbar.append(openBtn, fitBtn, message);
+  const canvas = document.createElement('div');
+  canvas.id = 'canvas';
+  root.replaceChildren(toolbar, canvas);
+
+  let shown: Shown | null = null;
+  let latest = 0;
+
+  const say = (text: string) => {
+    message.textContent = text; // never innerHTML: messages can carry file text (AR-3)
+  };
+
+  const apply = (s: Shown) => {
+    const { scale, tx, ty } = s.view;
+    s.viewport.setAttribute('transform', `matrix(${scale} 0 0 ${scale} ${tx} ${ty})`);
+  };
+
+  const fitView = () => {
+    if (!shown) return;
+    const b = shown.viewport.getBBox();
+    const v = fit({ x: b.x, y: b.y, width: b.width, height: b.height }, { width: canvas.clientWidth, height: canvas.clientHeight });
+    shown.view = v;
+    shown.minScale = minScaleFor(v.scale);
+    apply(shown);
+  };
+
+  const commit = (rendered: RenderedView, dv: DiagramView, opened: OpenedDiagram) => {
+    const { svg } = rendered;
+    for (const a of ['width', 'height', 'style', 'viewBox', 'preserveAspectRatio']) svg.removeAttribute(a);
+    svg.style.cssText = 'display:block;width:100%;height:100%;';
+    const viewport = document.createElementNS(SVG_NS, 'g');
+    viewport.setAttribute('class', 'mde-viewport');
+    viewport.append(...svg.childNodes);
+    svg.appendChild(viewport);
+
+    const prev = shown;
+    canvas.replaceChildren(svg);
+    rendered.dispose(); // drops the off-screen host; the svg now lives in #canvas
+    prev?.rendered.dispose();
+
+    shown = { opened, rendered, viewport, view: { scale: 1, tx: 0, ty: 0 }, minScale: 0.1 };
+    dv.attachDrag((e) => {
+      const m = rendered.root.getScreenCTM();
+      if (!m) throw new Error('Diagram is not laid out');
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+      return { x: p.x, y: p.y };
+    });
+    fitView();
+    say('');
+  };
+
+  const open = async (file: PickedFile): Promise<void> => {
+    const token = ++latest;
+    const isLatest = () => token === latest;
+    const fail = (msg: string) => {
+      if (isLatest()) say(msg);
+    };
+
+    const ext = extensionRefusal(file.name);
+    if (ext) return fail(ext.message);
+
+    let rendered: RenderedView | null = null;
+    try {
+      const stripped = stripHeaders(file.text);
+      const parsed = await parseModel(stripped);
+      if (!isLatest()) return;
+      if (!parsed.ok) return fail(parseRefusal(parsed.error).message);
+      const refusal = validate(parsed.model);
+      if (refusal) return fail(refusal.message);
+
+      rendered = await renderView(stripped, parsed.model);
+      if (!isLatest()) {
+        rendered.dispose();
+        return;
+      }
+      const opened: OpenedDiagram = { name: file.name, text: file.text, positions: {} };
+      if (file.handle) opened.handle = file.handle;
+      const dv = new DiagramView(rendered, parsed.model, opened);
+      commit(rendered, dv, opened);
+    } catch {
+      rendered?.dispose();
+      fail(renderRefusal().message);
+    }
+  };
+
+  const openFromPicker = async (): Promise<void> => {
+    let file: PickedFile | null;
+    try {
+      file = await openFile();
+    } catch {
+      say('The file could not be opened.');
+      return;
+    }
+    if (file) await open(file);
+  };
+
+  openBtn.addEventListener('click', () => void openFromPicker());
+  fitBtn.addEventListener('click', fitView);
+
+  // Background drag pans (node pointerdown stops propagation, so it never gets here).
+  let panning: { pointerId: number; x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !shown || panning) return;
+    panning = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!panning || e.pointerId !== panning.pointerId || !shown) return;
+    shown.view = pan(shown.view, e.clientX - panning.x, e.clientY - panning.y);
+    panning.x = e.clientX;
+    panning.y = e.clientY;
+    apply(shown);
+  });
+  const endPan = (e: PointerEvent) => {
+    if (!panning || e.pointerId !== panning.pointerId) return;
+    panning = null;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+  };
+  canvas.addEventListener('pointerup', endPan);
+  canvas.addEventListener('pointercancel', endPan);
+  canvas.addEventListener('lostpointercapture', endPan);
+
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!shown) return;
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * WHEEL_ZOOM_RATE);
+      shown.view = zoomAt(shown.view, factor, { x: e.clientX - r.left, y: e.clientY - r.top }, shown.minScale);
+      apply(shown);
+    },
+    { passive: false },
+  );
+
+  return {
+    open,
+    openFromPicker,
+    fit: fitView,
+    current: () => shown?.opened ?? null,
+    view: () => shown?.rendered ?? null,
+  };
+}

@@ -18,7 +18,7 @@ async function open(page: Page, text: string): Promise<void> {
     const opened = { name: 'basic.mmd', text: t, positions: {} };
     const dv = new DiagramView(view, parsed.model, opened);
     // Like T8: move the svg on screen and drop the off-screen host.
-    document.body.appendChild(view.svg);
+    document.body.prepend(view.svg); // before #app, which fills the window since T8
     view.dispose();
     const centreOf = (id: string) => {
       const el = view.nodeEl(id);
