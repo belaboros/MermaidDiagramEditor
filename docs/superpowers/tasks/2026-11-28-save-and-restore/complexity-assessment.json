@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Persist dragged shape positions in a %% layout comment block inside the opened Mermaid file, save in place via the File System Access API (with permission-decline handling and same-name download fallback), and restore stored positions on reopen while tolerating stale entries.",
+  "generated": "2026-11-28T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 4, "label": "L" },
+    "requirements_clarity": { "score": 2, "label": "S" },
+    "technical_risk":       { "score": 4, "label": "L" },
+    "file_change_estimate": { "score": 3, "label": "M" },
+    "dependencies":         { "score": 2, "label": "S" },
+    "affected_layers":      { "score": 3, "label": "M" }
+  },
+  "total": 18,
+  "size": "M",
+  "size_legend": {
+    "XS": "6-9 — < half day — plan directly",
+    "S": "10-14 — 1 day — plan directly",
+    "M": "15-20 — 2-3 days — brainstorm first",
+    "L": "21-26 — 4-5 days — brainstorm first",
+    "XL": "27-31 — > 1 sprint — recommend splitting",
+    "XXL": "32-36 — > 1 sprint — must split"
+  },
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "component_scope", "reason": "Four new components across UI, service and file-persistence layers: layout-block serializer/parser (replace-not-duplicate, exact text round-trip), save service (File System Access write plus download fallback), restore merge into child 1's open flow and position model, and the Save action with not-saved / not-overwritten messaging." },
+    { "dimension": "technical_risk", "reason": "Greenfield, so there is no existing pattern for this work; the nearest one is child 1's in-memory position model, which says nothing about writing files. Risks: an exact byte-level round-trip of front-matter, %%{ }%% directives and diagram text; browser-dependent file writing with a permission prompt; and the unverified claim that Mermaid ignores the block anywhere in the file (AC3). AC5-AC7 list specific negative cases (stale entries, permission declined, unsupported browser) and there is no test template for them, which bumped this dimension from M to L. The bundled M example (epmcdme-10203) puts this dimension at S because a known pattern exists there; this task has no such pattern, so it scores higher." },
+    { "dimension": "requirements_clarity", "reason": "Seven concrete ACs and four recorded decisions, no open questions. The one gap is the exact block syntax and where it sits in the file." }
+  ],
+  "red_flags_applied": [
+    "Technical Risk bumped from M to L: the ACs list specific negative and edge cases (stale layout entries, permission declined, unsupported browser, block replaced and not duplicated) and no existing test template covers them"
+  ],
+  "split_recommendation": null
+}

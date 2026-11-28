@@ -1,0 +1,459 @@
+{
+  "schema": "sdlc-factory/code-review-final@1",
+  "passed": true,
+  "decision": "approve",
+  "gate_decision": {
+    "gate": "code-review.check",
+    "decision": "approve",
+    "source": "hitl",
+    "rationale": "User approved check round: CR-001, CR-002 resolved"
+  },
+  "gates": [
+    {
+      "gate": "code-review.final",
+      "decision": "request-changes",
+      "source": "hitl",
+      "rationale": "User chose Fix recommended: CR-001, CR-002 fix-now; CR-003..CR-010 fix-later"
+    },
+    {
+      "gate": "code-review.check",
+      "decision": "approve",
+      "source": "hitl",
+      "rationale": "User approved check round: CR-001, CR-002 resolved"
+    }
+  ],
+  "reviewed_head": "fb29a521600bdca6f9f6916c954d85f7e7053e89",
+  "rounds": [
+    "final",
+    "check"
+  ],
+  "rationale": "Targeted check of fix set CR-001, CR-002: both resolved on current source at HEAD ef47318. CR-001 is closed by two new no-FSA e2e tests in e2e/save.spec.ts (latin1 via setFiles downloads nothing; bom.mmd via setFiles downloads with EF BB BF), the location its recommendation named; src/fileOpen.ts itself was not edited. CR-002 now delays revocation by 30 s (REVOKE_DELAY_MS, unit-tested at 29999/30000 ms). 8 advisory findings waived from the fix set; no new findings; test execution is Stage 7's.",
+  "confidence": "high",
+  "check_confidence": "high",
+  "risk_flags": [],
+  "open": 0,
+  "closed": {
+    "fixed": 2,
+    "moot": 0,
+    "decided": 0,
+    "wont_fix": 0
+  },
+  "findings": [
+    {
+      "id": "CR-001",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/fileOpen.ts",
+      "line": 52,
+      "title": "No-FSA open path BOM/UTF-8 flags untested",
+      "problem": "Regression gap: openWithInput now decodes via decodeFile and returns bom/utf8, but no test opens a BOM or non-UTF-8 file through the hidden-input path. AC7 is the only setFiles save test and uses basic.mmd, whose bytes decode identically under file.text(); AC10 latin1 and AC4 bom.mmd go only through the stubbed picker. Reverting to file.text() or dropping the spread passes every test.",
+      "impact": "The save download branch (src/app.ts:218-224) consumes opened.bom/utf8, defaulted at src/app.ts:167-168 to false/true when absent; a regression would silently download a Latin-1 file with U+FFFD replacements or a BOM file without its BOM in exactly the browsers that use this fallback.",
+      "recommendation": "In e2e/save.spec.ts 'without the File System Access API', open tests/fixtures/latin1.mmd via chooser.setFiles and assert the message '\"latin1.mmd\" was not saved: the file is not UTF-8 text.' with no download event; open tests/fixtures/bom.mmd via setFiles, Save, and assert the downloaded bytes start with 0xEF 0xBB 0xBF.",
+      "status": "resolved",
+      "check_notes": "e2e/save.spec.ts:353-368 open latin1.mmd and bom.mmd via hidden input (picker deleted); assert no-download + not-UTF-8 message, and BOM bytes + body round-trip",
+      "fix": {
+        "change": "Added no-FSA e2e tests opening latin1.mmd and bom.mmd via the hidden file input: latin1 shows the not-UTF-8 message with no download; bom download starts with EF BB BF and matches the fixture outside the block",
+        "test": "e2e/save.spec.ts 'without the File System Access API' > AC10 not-UTF-8 without a handle; AC7 BOM file without a handle"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-002",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "src/fileSave.ts",
+      "line": 63,
+      "title": "Object URL revoked before download starts",
+      "problem": "download() revokes the Blob URL with setTimeout(..., 0) right after a.click(). Some browsers start the download asynchronously and need the URL alive after the click returns.",
+      "impact": "The download fallback serves exactly the browsers without File System Access (Safari, Firefox); if the URL is gone before the fetch, the download fails or is empty while the app reports 'Downloaded ...; the original file was not overwritten', breaking AC7 there. Reachability unconfirmed: playwright.config.ts:13 runs Chromium only, so the fallback has never been exercised in the affected browsers.",
+      "recommendation": "Delay revocation well past the click, e.g. setTimeout(() => URL.revokeObjectURL(url), 30_000), so Safari/Firefox (the browsers that use this fallback) can fetch the blob.",
+      "status": "resolved",
+      "check_notes": "src/fileSave.ts:56,70 revoke after REVOKE_DELAY_MS=30000; tests/fileSave.test.ts asserts no revoke at 29999 ms, revoke at 30000 ms",
+      "fix": {
+        "change": "download() now revokes the Blob URL after REVOKE_DELAY_MS (30000 ms) instead of 0 ms",
+        "test": "tests/fileSave.test.ts download: not revoked at 29999 ms, revoked at 30000 ms"
+      },
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-now"
+      }
+    },
+    {
+      "id": "CR-003",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 169,
+      "title": "Node id __proto__ never saved",
+      "problem": "opened.positions is a plain {} (src/app.ts:169); placeNode assigns positions[id] (src/view.ts:116), so an id of __proto__ replaces the prototype instead of creating an own key, and Object.entries in withLayout and the pending reapply skip it.",
+      "impact": "Narrow trigger: only a diagram with a node literally named __proto__; that node's position is never written or reapplied and falls back to automatic layout on reopen.",
+      "recommendation": "Create positions with Object.create(null) (also in seedPositions), or keep positions in a Map, so __proto__ is an ordinary own key.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-004",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 222,
+      "title": "Download-throws path has no test",
+      "problem": "Regression gap: save() catches a throwing download() and reports the could-not-be-written message, but no test injects a throwing download dep into createApp; AC7 covers success only.",
+      "impact": "Low likelihood: only a future removal of the try/catch would make save() reject (against its 'Never rejects' contract) and leave the user with no message; behaviour is correct today.",
+      "recommendation": "Add a vitest/jsdom test of createApp with deps.download = () => { throw new Error() } (opened without handle) that awaits app.save() without rejection and asserts #message is '\"x.mmd\" was not saved: the file could not be read or written.'",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-005",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 233,
+      "title": "Pending arrangement survives later successful Save",
+      "problem": "pending is cleared only when an open commits (src/app.ts:182), never on a later 'saved' result for the same target. Same root cause as CR-007.",
+      "impact": "Narrow trigger: Save refused as changed-on-disk, the outside change is reverted, a later Save succeeds; reopening that file then reapplies the older refused snapshot over the just-saved layout and says 'Reapplied your unsaved arrangement'.",
+      "recommendation": "In case 'saved', clear pending when pending.handle is the same entry as target.handle (or simply when it was set for this target).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-006",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "type": "question",
+      "file": "src/app.ts",
+      "line": 240,
+      "title": "Drags after refused Save not kept pending",
+      "problem": "On 'changed', pending stores the snapshot taken when Save was pressed (src/app.ts:209); drags made after the refusal are not part of it.",
+      "impact": "If the user keeps arranging after the changed-on-disk message and then reopens, those later moves are lost; spec B5.2 says 'current positions' at Save, AC8 says 'the session's positions', so either reading is defensible.",
+      "recommendation": "Question: should the pending arrangement track the live positions until the next open (reference target.positions and copy on reapply), or is the Save-time snapshot intended?",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-007",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/app.ts",
+      "line": 240,
+      "title": "Refused-save arrangement kept after file switch",
+      "problem": "case 'changed' sets pending without checking that target is still shown; report() is guarded but the assignment is not. If the user opened another file while the save was in flight (e.g. during the permission prompt), the commit's pending = null has already run and the stale arrangement is stored afterwards. Same root cause as CR-005.",
+      "impact": "Narrow race: Save in flight, another file opened, and the original file changed on disk; spec B6 says pending is discarded on the next successful open, yet a later reopen of the first file silently reapplies an arrangement whose refusal the user never saw.",
+      "recommendation": "Only set pending when shown?.opened === target: if (shown?.opened === target) pending = { handle: target.handle, positions };",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-008",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/layout.ts",
+      "line": 51,
+      "title": "Non-finite coordinate stored as 0",
+      "problem": "fmt returns '0' for NaN/Infinity, turning an invalid position into a real stored position at the origin instead of skipping the entry.",
+      "impact": "Reachability unconfirmed: positions come from getBBox centres and inverted CTMs, which were finite in every path read; no trigger could be built, so this is a robustness note.",
+      "recommendation": "Skip entries whose x or y is not finite in withLayout instead of writing 0.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-009",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/layout.ts",
+      "line": 52,
+      "title": "Huge coordinate written in exponent form",
+      "problem": "fmt uses String(), which emits exponent notation for magnitudes >= 1e21 (e.g. 1e+21); NUM rejects exponents and scanBlock rejects the whole block on any bad line.",
+      "impact": "Narrow trigger: dragging cannot reach 1e21, but a hand-edited block with a 22-digit coordinate parses, is re-emitted as 1e+21, and the next reopen restores nothing while the following Save appends a second block.",
+      "recommendation": "Clamp or skip coordinates with Math.abs(n) >= 1e21 in fmt/withLayout, or format with toFixed(1).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-010",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "src/layout.ts",
+      "line": 63,
+      "title": "Id with U+2028/U+2029 breaks block",
+      "problem": "withLayout filters only CR/LF from ids, but the ENTRY regex '.' does not match U+2028/U+2029, so such an id produces a line scanBlock rejects.",
+      "impact": "Narrow trigger: only a node id containing a Unicode line/paragraph separator; the whole block then fails to parse on reopen and later saves stack duplicate blocks.",
+      "recommendation": "Skip such ids: if (id === '' || /[\\r\\n\\u2028\\u2029]/.test(id)) continue; (or use the s flag on ENTRY).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "recommended action accepted",
+        "source": "hitl",
+        "action": "fix-later"
+      }
+    }
+  ],
+  "deferred": [],
+  "coverage_graded_at": "final",
+  "business_review": [
+    {
+      "kind": "spec",
+      "item": "Layout block shape: begin v1 / '%% <id> <x> <y>' / end, at end of file, 1-decimal centres",
+      "status": "pass",
+      "notes": "src/layout.ts withLayout/fmt; layout.test.ts rounding"
+    },
+    {
+      "kind": "spec",
+      "item": "Node id = text between '%% ' and last two numbers",
+      "status": "pass",
+      "notes": "greedy ENTRY regex; ids with spaces/digits test"
+    },
+    {
+      "kind": "spec",
+      "item": "Every block line is a Mermaid comment, never '%%{'",
+      "status": "pass",
+      "notes": "all lines start '%% '; CR/LF/empty ids skipped"
+    },
+    {
+      "kind": "spec",
+      "item": "One shared grammar scanner for withLayout and readLayout",
+      "status": "pass",
+      "notes": "scanBlock in src/layout.ts; NaN/Infinity/exponent/two-break tests"
+    },
+    {
+      "kind": "spec",
+      "item": "Only a well-formed trailing block is the editor's; other marker text kept",
+      "status": "pass",
+      "notes": "scanBlock null on deviation; AC9 unit cases"
+    },
+    {
+      "kind": "spec",
+      "item": "B1 withLayout replaces trailing block, appends exactly one",
+      "status": "pass",
+      "notes": "base = text.slice(0, block.start); replace test"
+    },
+    {
+      "kind": "spec",
+      "item": "B1 uses the file's own line ending",
+      "status": "pass",
+      "notes": "eol from first line break; CRLF and no-break tests"
+    },
+    {
+      "kind": "spec",
+      "item": "B1 other bytes identical; saving twice is idempotent",
+      "status": "pass",
+      "notes": "round-trip tests in tests/layout.test.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "B2 readLayout returns stored positions and never throws",
+      "status": "pass",
+      "notes": "try/catch, Map result"
+    },
+    {
+      "kind": "spec",
+      "item": "B3 Restore on open via placeNode for known ids before commit",
+      "status": "pass",
+      "notes": "src/app.ts open(); e2e/restore.spec.ts"
+    },
+    {
+      "kind": "spec",
+      "item": "B4 Strict UTF-8 decode, BOM noted and restored, invalid UTF-8 opens unsavable",
+      "status": "pass",
+      "notes": "src/decode.ts; both open paths use decodeFile"
+    },
+    {
+      "kind": "spec",
+      "item": "B5 Save button enabled with a diagram; 'Saved' only after write completes",
+      "status": "pass",
+      "notes": "updateSaveBtn; saved after writable.close()"
+    },
+    {
+      "kind": "spec",
+      "item": "B5 not-UTF-8: write and download nothing, show message",
+      "status": "pass",
+      "notes": "early return in save(); e2e AC10"
+    },
+    {
+      "kind": "spec",
+      "item": "B5.1 query/request readwrite permission; declined message otherwise",
+      "status": "pass",
+      "notes": "ensurePermission; e2e AC6"
+    },
+    {
+      "kind": "spec",
+      "item": "B5.2 re-read; if changed write nothing, keep pending, show message",
+      "status": "pass",
+      "notes": "saveToHandle 'changed'; pending set in app"
+    },
+    {
+      "kind": "spec",
+      "item": "B5.3 write withLayout via createWritable, update baseline, show Saved",
+      "status": "pass",
+      "notes": "target.onDisk = text on 'saved'"
+    },
+    {
+      "kind": "spec",
+      "item": "B5.4 read/write throw: abort writable, keep baseline, show message",
+      "status": "pass",
+      "notes": "catch aborts and returns 'failed'"
+    },
+    {
+      "kind": "spec",
+      "item": "B5 no handle: Blob download under same name, not-overwritten message",
+      "status": "pass",
+      "notes": "download() in src/fileSave.ts; e2e AC7"
+    },
+    {
+      "kind": "spec",
+      "item": "B6 Reapply pending on same entry; discard on next successful open",
+      "status": "pass",
+      "notes": "sameEntry + placeNode; pending = null after commit"
+    },
+    {
+      "kind": "spec",
+      "item": "AC1 Save rewrites opened file in place, same name",
+      "status": "pass",
+      "notes": "e2e AC1 one write"
+    },
+    {
+      "kind": "spec",
+      "item": "AC2 Reopen shows every shape at saved position within 0.1",
+      "status": "pending-stage-7",
+      "notes": "proved by e2e AC2/AC3 run"
+    },
+    {
+      "kind": "spec",
+      "item": "AC3 Saved file renders in Mermaid 11.17.2 with same nodes/edges",
+      "status": "pending-stage-7",
+      "notes": "proved by e2e AC2/AC3 run"
+    },
+    {
+      "kind": "spec",
+      "item": "AC4 Saved file minus block byte-identical; saving again leaves one block",
+      "status": "pass",
+      "notes": "bom/crlf/saved-layout fixtures; e2e AC4"
+    },
+    {
+      "kind": "spec",
+      "item": "AC5 Stale/missing ids tolerated, no error",
+      "status": "pass",
+      "notes": "ids.has filter; e2e restore test"
+    },
+    {
+      "kind": "spec",
+      "item": "AC6 Declined permission: file unchanged, message, layout kept",
+      "status": "pass",
+      "notes": "e2e AC6"
+    },
+    {
+      "kind": "spec",
+      "item": "AC7 Without FSA, Save downloads under opened name with message",
+      "status": "pass",
+      "notes": "e2e AC7 (Chromium, picker removed)"
+    },
+    {
+      "kind": "spec",
+      "item": "AC8 Changed on disk: write nothing; reopen reapplies session positions",
+      "status": "pass",
+      "notes": "e2e AC8 grown-file test"
+    },
+    {
+      "kind": "spec",
+      "item": "AC9 Non-trailing markers kept, nothing restored",
+      "status": "pass",
+      "notes": "unit and e2e malformed cases"
+    },
+    {
+      "kind": "spec",
+      "item": "AC10 Non-UTF-8 opens; Save writes/downloads nothing, shows message",
+      "status": "pass",
+      "notes": "e2e AC10"
+    },
+    {
+      "kind": "spec",
+      "item": "AC11 Read/write failure message; next Save compares old baseline",
+      "status": "pass",
+      "notes": "e2e AC11"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goals respected (no Save as, export, merging, non-UTF-8 saving)",
+      "status": "pass",
+      "notes": "diff limited to Save flow, restore, decode"
+    },
+    {
+      "kind": "spec",
+      "item": "Decision: restore via placeNode after seeding",
+      "status": "pass",
+      "notes": "src/view.ts untouched"
+    },
+    {
+      "kind": "spec",
+      "item": "Decision: pending arrangement re-applied over stored block",
+      "status": "pass",
+      "notes": "pending loop after readLayout loop"
+    }
+  ],
+  "standards_review": [
+    {
+      "kind": "commit-format",
+      "status": "na",
+      "notes": "standards audit not part of this review profile"
+    },
+    {
+      "kind": "code-quality",
+      "status": "na",
+      "notes": "standards audit not part of this review profile"
+    },
+    {
+      "kind": "security",
+      "status": "na",
+      "notes": "standards audit not part of this review profile"
+    }
+  ],
+  "final_round": {
+    "decision": "request-changes",
+    "rationale": "All four lenses ran against an approved spec and every candidate was verified against source; 2 blocking findings (download URL revoked at 0 ms on the Safari/Firefox fallback, reachability unconfirmed since e2e runs Chromium only; untested no-FSA BOM/UTF-8 open path). 10 findings total including 8 advisory; 0 deferred; 12 dismissed (see code-review-dismissed.local.md); standards audit not in this profile, AC2/AC3 pending-stage-7.",
+    "confidence": "high",
+    "risk_flags": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "generated": "2026-11-28T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 4, "label": "L" },
+    "requirements_clarity": { "score": 2, "label": "S" },
+    "technical_risk":       { "score": 4, "label": "L" },
+    "file_change_estimate": { "score": 6, "label": "XXL" },
+    "dependencies":         { "score": 1, "label": "XS" },
+    "affected_layers":      { "score": 4, "label": "L" }
+  },
+  "total": 21,
+  "size": "L",
+  "band_range": "21-26",
+  "files_changed": 16,
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "component_scope", "reason": "Four new or changed components across UI, service and file-I/O layers: layout block writer/reader (new on-file format), strict UTF-8/BOM decoder, save-in-place and download module, and the app shell's Save button with its pending-arrangement state. The shared FSA type module (fsa) and fileOpen were also touched, so the decode helper is shared between open and save." },
+    { "dimension": "technical_risk", "reason": "No write path existed before. The save overwrites the user's file in place via the File System Access API, so it needs the permission request on the click's user activation, a changed-on-disk refusal that compares text and BOM, abort of the writable on failure, and BOM/CRLF line-ending preservation. The layout block parser must leave arbitrary trailing text alone. Edge-case fixtures (bom, crlf-comments, latin1, saved-layout) with no prior test template justify L. Data loss is possible if this is wrong, but it is not security-sensitive." },
+    { "dimension": "file_change_estimate", "reason": "The diffstat reports 16 files (1022 insertions), which maps to XXL under the actual-mode rule (16+). This overstates the source work: 9 of the 16 are tests, e2e specs or fixtures, and only 7 are src files (3 new: layout, fileSave, decode)." },
+    { "dimension": "affected_layers", "reason": "UI (Save button, messages), Service (layout serialisation, decode), Persistence (writing a custom trailing block into the user's file, a de facto on-file schema) and External (the browser File System Access API, with a Blob-download fallback)." }
+  ],
+  "red_flags_applied": [],
+  "split_recommendation": null
+}

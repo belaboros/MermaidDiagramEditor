@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "branch": "feature/save-and-restore",
+  "head": "fb29a521600bdca6f9f6916c954d85f7e7053e89",
+  "runner": "npm",
+  "started_at": "2026-11-28T22:54:01Z",
+  "completed_at": "2026-11-28T22:54:09Z",
+  "status": "PASSED",
+  "drift_detected": false,
+  "gates": [
+    {"id": "lint", "source": "guide", "status": "SKIPPED", "duration_ms": 0, "command": "npm run lint", "exit_code": null, "notes": "No 'lint' script in package.json.scripts; .ai-run/guides/quality-gates.md absent so fallback npm runner detection was used. No hooks (.husky, .pre-commit-config.yaml, lefthook.yml, .git/hooks/pre-commit) or CI configs (.gitlab-ci.yml, .github/workflows, Jenkinsfile, .tekton, azure-pipelines.yml) found."},
+    {"id": "build", "source": "guide", "status": "PASS", "duration_ms": 965, "command": "npm run build", "exit_code": 0},
+    {"id": "unit", "source": "guide", "status": "PASS", "duration_ms": 1396, "command": "npm test", "exit_code": 0, "notes": "vitest: 9 files, 115 tests passed."},
+    {"id": "ui", "source": "guide", "status": "SKIPPED", "duration_ms": 0, "command": "npm run test:ui", "exit_code": null, "notes": "UI surface changed but no configured UI test script; browser verification is a separate caller decision. Diff touches index.html. package.json has an 'e2e' script (playwright test; diff adds e2e/save.spec.ts, e2e/restore.spec.ts) that was not run because it is not the default UI gate command."}
+  ],
+  "failures": {}
+}
