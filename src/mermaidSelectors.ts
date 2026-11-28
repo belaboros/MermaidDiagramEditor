@@ -25,6 +25,9 @@
  *   `C e1@--> D` gives id 'e1' with isUserDefinedId true. Always map by id, never rebuild it.
  *   linkStyle lands on the edge: edges[i].style (e.g. ['stroke:red', 'fill:none']);
  *   `linkStyle default` lands on edges.defaultStyle / defaultInterpolate (per typings, not spiked).
+ * - Edge properties (T3): a plain edge carries ONLY start,end,type,text,labelType,classes([]),isUserDefinedId,
+ *   stroke,length,id. `e1@{ animate: true }` adds `animate: true` (animation/curve add their own keys); linkStyle adds `style`.
+ *   Call `mermaid.initialize(...)` before getDiagramFromText or it throws UnknownDiagramError.
  * - db.getSubGraphs(): { id, title, nodes[], classes[], dir? }[].
  * - db.getClasses(): Map<name, { id, styles[], textStyles[] }> (classDef).
  *   `class A hot` adds 'hot' to vertex.classes; `style B fill:#0f0` -> vertex.styles.
