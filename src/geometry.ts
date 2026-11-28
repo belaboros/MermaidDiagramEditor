@@ -24,7 +24,11 @@ export function borderPoint(shape: Shape, towards: Point): Point {
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** Cubic Bézier between the two borders; `mid` is the curve at t = 0.5. */
+/**
+ * Cubic Bézier between the two borders; `mid` is the curve at t = 0.5. `fanOffset` shifts both
+ * control points along the unit normal (-dy, dx) of the p0->p3 chord, so parallel edges stay apart
+ * whatever the nodes' relative position; callers negate it for edges running the other way.
+ */
 export function edgeCurve(
   src: Shape,
   dst: Shape,
@@ -37,14 +41,19 @@ export function edgeCurve(
   const delta = horizontal ? p3.x - p0.x : p3.y - p0.y;
   const nominal = dir === 'LR' || dir === 'TB' ? 1 : -1;
   const sign = delta > 0 ? 1 : delta < 0 ? -1 : nominal;
-  const off = Math.hypot(p3.x - p0.x, p3.y - p0.y) / 2;
+  const len = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+  const off = len / 2;
+  // Unit normal of the chord; coincident borders fall back to the layout's cross axis.
+  const n = len > 0 ? { x: -(p3.y - p0.y) / len, y: (p3.x - p0.x) / len } : horizontal ? { x: 0, y: 1 } : { x: 1, y: 0 };
+  const fx = n.x * fanOffset;
+  const fy = n.y * fanOffset;
 
   const c1 = horizontal
-    ? { x: p0.x + sign * off, y: p0.y + fanOffset }
-    : { x: p0.x + fanOffset, y: p0.y + sign * off };
+    ? { x: p0.x + sign * off + fx, y: p0.y + fy }
+    : { x: p0.x + fx, y: p0.y + sign * off + fy };
   const c2 = horizontal
-    ? { x: p3.x - sign * off, y: p3.y + fanOffset }
-    : { x: p3.x + fanOffset, y: p3.y - sign * off };
+    ? { x: p3.x - sign * off + fx, y: p3.y + fy }
+    : { x: p3.x + fx, y: p3.y - sign * off + fy };
 
   const f = (p: Point) => `${r2(p.x)},${r2(p.y)}`;
   return {

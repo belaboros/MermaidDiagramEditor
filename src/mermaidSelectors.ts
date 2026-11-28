@@ -24,7 +24,7 @@
  *   (A-->B twice gave L_A_B_0 and L_A_B_2); a self-loop D-->D gives L_D_D_0. A user id
  *   `C e1@--> D` gives id 'e1' with isUserDefinedId true. Always map by id, never rebuild it.
  *   linkStyle lands on the edge: edges[i].style (e.g. ['stroke:red', 'fill:none']);
- *   `linkStyle default` lands on edges.defaultStyle / defaultInterpolate (per typings, not spiked).
+ *   `linkStyle default` lands on edges.defaultStyle / defaultInterpolate (verified: tests/fixtures/linkstyle-default*.mmd).
  * - Edge properties (T3): a plain edge carries ONLY start,end,type,text,labelType,classes([]),isUserDefinedId,
  *   stroke,length,id. `e1@{ animate: true }` adds `animate: true` (animation/curve add their own keys); linkStyle adds `style`.
  *   Call `mermaid.initialize(...)` before getDiagramFromText or it throws UnknownDiagramError.

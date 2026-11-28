@@ -43,6 +43,22 @@ describe('parseModel flags and shapes', () => {
     expect(f.clicks).toBe(true);
     expect(f.styling).toBe(false);
   });
+  for (const name of ['click-callback.mmd', 'click-tooltip.mmd']) {
+    it(`flags a callback click without a URL (${name})`, async () => {
+      const m = await model(name);
+      expect(m.flags.clicks).toBe(true);
+      expect(m.flags.styling).toBe(false);
+    });
+  }
+  for (const name of ['linkstyle-default.mmd', 'linkstyle-default-interpolate.mmd']) {
+    it(`flags linkStyle default (${name})`, async () => {
+      expect((await model(name)).flags.linkStyle).toBe(true);
+    });
+  }
+  it('keeps RL and BT directions', async () => {
+    expect((await model('direction-rl.mmd')).direction).toBe('RL');
+    expect((await model('direction-bt.mmd')).direction).toBe('BT');
+  });
   it('marks edge properties', async () => {
     const m = await model('edge-anim.mmd');
     expect(m.edges.map((e) => e.hasStyleProps)).toEqual([true]);

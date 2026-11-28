@@ -48,6 +48,50 @@ describe('edgeCurve', () => {
     expect(c1.y).toBe(6);
     expect(c2.y).toBe(6);
   });
+  it('RL: tangents are horizontal and point along the flow', () => {
+    const [p0, c1, c2, p3] = pts(edgeCurve(rect(100, 0), rect(0, 0), 'RL', 0).d);
+    expect(c1.y).toBe(p0.y);
+    expect(c2.y).toBe(p3.y);
+    expect(c1.x).toBeLessThan(p0.x);
+    expect(c2.x).toBeGreaterThan(p3.x);
+  });
+  it('BT: tangents are vertical and point along the flow', () => {
+    const [p0, c1, c2, p3] = pts(edgeCurve(rect(0, 100), rect(0, 0), 'BT', 0).d);
+    expect(c1.x).toBe(p0.x);
+    expect(c2.x).toBe(p3.x);
+    expect(c1.y).toBeLessThan(p0.y);
+    expect(c2.y).toBeGreaterThan(p3.y);
+  });
+  it('uses the direction nominal sign when the flow-axis delta is 0', () => {
+    // Nodes aligned on the cross axis: LR/TB push forward (+), RL/BT push backward (-).
+    const lr = pts(edgeCurve(rect(0, 0), rect(0, 100), 'LR', 0).d);
+    const rl = pts(edgeCurve(rect(0, 0), rect(0, 100), 'RL', 0).d);
+    expect(lr[1].x).toBeGreaterThan(lr[0].x);
+    expect(rl[1].x).toBeLessThan(rl[0].x);
+    const tb = pts(edgeCurve(rect(0, 0), rect(100, 0), 'TB', 0).d);
+    const bt = pts(edgeCurve(rect(0, 0), rect(100, 0), 'BT', 0).d);
+    expect(tb[1].y).toBeGreaterThan(tb[0].y);
+    expect(bt[1].y).toBeLessThan(bt[0].y);
+  });
+  it('fans parallel edges apart perpendicular to the chord, even on the cross axis', () => {
+    // LR diagram, A dragged directly above B: the chord is vertical.
+    for (const dir of ['LR', 'TB'] as const) {
+      const a = edgeCurve(rect(0, 0), rect(0, 100), dir, -6).mid;
+      const b = edgeCurve(rect(0, 0), rect(0, 100), dir, 6).mid;
+      expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(9 - 1e-6);
+      expect(Math.abs(a.y - b.y)).toBeLessThan(1e-6);
+    }
+  });
+  it('separates A->B and B->A when the reversed edge gets the negated offset', () => {
+    // view.ts negates the offset of an edge against the sorted pair order.
+    const ab = edgeCurve(rect(0, 0), rect(100, 0), 'LR', -6).mid;
+    const ba = edgeCurve(rect(100, 0), rect(0, 0), 'LR', -6).mid;
+    expect(Math.abs(ab.y - ba.y)).toBeGreaterThanOrEqual(9 - 1e-6);
+  });
+  it('keeps a fan offset for coincident borders', () => {
+    const { d } = edgeCurve(rect(0, 0), rect(0, 0), 'LR', 6);
+    expect(d).not.toContain('NaN');
+  });
   it('mid is the curve at t = 0.5', () => {
     const { d, mid } = edgeCurve(rect(0, 0), rect(100, 40), 'LR', 6);
     const [p0, c1, c2, p3] = pts(d);

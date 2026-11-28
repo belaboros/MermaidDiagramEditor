@@ -94,7 +94,11 @@ export class DiagramView {
     }
     for (const g of groups.values()) {
       const offs = fanOffsets(g.length);
-      g.sort((a, b) => a.index - b.index).forEach((e, i) => this.fan.set(e.index, offs[i]));
+      // edgeCurve offsets along its own chord's normal, which flips with the edge's direction;
+      // negate for edges against the sorted pair order so A->B and B->A still separate.
+      g.sort((a, b) => a.index - b.index).forEach((e, i) =>
+        this.fan.set(e.index, e.from <= e.to ? offs[i] : -offs[i]),
+      );
     }
   }
 

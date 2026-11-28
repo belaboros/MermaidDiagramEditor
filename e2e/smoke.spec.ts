@@ -141,9 +141,21 @@ test.describe('without the File System Access API', () => {
     await page.evaluate((t) => window.__mde.app.open({ name: 'basic.mmd', text: t }), fixtureText('basic.mmd'));
     const fitted = await nodeBox(page, 'C');
     const canvas = (await page.locator('#canvas').boundingBox())!;
-    await page.mouse.move(canvas.x + 10, canvas.y + 10);
+    // Pointer away from the canvas origin, so a missing canvas offset or a centre anchor shows.
+    const pointer = { x: canvas.x + canvas.width * 0.3, y: canvas.y + canvas.height * 0.7 };
+    const underPointer = () =>
+      page.evaluate((p) => {
+        const q = new DOMPoint(p.x, p.y).matrixTransform(window.__mde.app.view()!.root.getScreenCTM()!.inverse());
+        return { x: q.x, y: q.y };
+      }, pointer);
+    const before = await underPointer();
+    await page.mouse.move(pointer.x, pointer.y);
     await page.mouse.wheel(0, -300);
     await expect.poll(async () => (await nodeBox(page, 'C')).width).toBeGreaterThan(fitted.width * 1.2);
+    // The diagram point under the pointer stays under the pointer.
+    const after = await underPointer();
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
     await page.getByRole('button', { name: 'Fit' }).click();
     const back = await nodeBox(page, 'C');
     expect(back.x).toBeCloseTo(fitted.x, 1);
@@ -221,7 +233,10 @@ test('a declined readwrite permission still opens the file and keeps the handle 
       kind: 'file',
       name: 'basic.mmd',
       getFile: async () => new File([t], 'basic.mmd', { type: 'text/plain' }),
-      requestPermission: async () => 'denied',
+      requestPermission: async (desc: unknown) => {
+        (window as any).__permissionArgs = [...((window as any).__permissionArgs ?? []), desc];
+        return 'denied';
+      },
       queryPermission: async () => 'prompt',
     };
     (window as any).__stubHandle = handle;
@@ -238,5 +253,61 @@ test('a declined readwrite permission still opens the file and keeps the handle 
   expect(await page.evaluate(() => window.__mde.app.current()!.handle === (window as any).__stubHandle)).toBe(true);
   expect(await page.evaluate(() => (window as any).__pickerOpts)).toEqual({
     types: [{ accept: { 'text/plain': ['.mmd', '.mermaid'] } }],
+  });
+  expect(await page.evaluate(() => (window as any).__permissionArgs)).toEqual([{ mode: 'readwrite' }]);
+});
+
+test.describe('with a stubbed File System Access picker', () => {
+  test.beforeEach(async ({ page }) => {
+    const text = fixtureText('basic.mmd');
+    await page.addInitScript((t) => {
+      const handle = {
+        kind: 'file',
+        name: 'basic.mmd',
+        getFile: async () => new File([t], 'basic.mmd', { type: 'text/plain' }),
+        requestPermission: async (desc: unknown) => {
+          (window as any).__permissionArgs = [...((window as any).__permissionArgs ?? []), desc];
+          if ((window as any).__permissionThrows) throw new DOMException('blocked', 'SecurityError');
+          return 'granted';
+        },
+      };
+      (window as any).__stubHandle = handle;
+      (window as any).showOpenFilePicker = async () => {
+        const fail = (window as any).__pickerFails;
+        if (fail === 'abort') throw new DOMException('cancelled', 'AbortError');
+        if (fail === 'error') throw new Error('picker broke');
+        return [handle];
+      };
+    }, text);
+    await page.goto('/');
+    await page.waitForFunction(() => window.__mde?.app !== undefined);
+  });
+
+  test('a throwing readwrite request still opens the file and keeps the handle', async ({ page }) => {
+    await page.evaluate(() => ((window as any).__permissionThrows = true));
+    await page.getByRole('button', { name: 'Open' }).click();
+    await waitForName(page, 'basic.mmd');
+    expect(await page.evaluate(() => window.__mde.app.current()!.handle === (window as any).__stubHandle)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__permissionArgs)).toEqual([{ mode: 'readwrite' }]);
+    await expect(page.locator('#message')).toHaveText('');
+  });
+
+  test('cancelling the picker shows no message and keeps the open diagram', async ({ page }) => {
+    await page.evaluate((t) => window.__mde.app.open({ name: 'shown.mmd', text: t }), fixtureText('basic.mmd'));
+    await page.evaluate(() => ((window as any).__pickerFails = 'abort'));
+    await page.getByRole('button', { name: 'Open' }).click();
+    // Let the rejected picker promise settle before asserting nothing changed.
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
+    await expect(page.locator('#message')).toHaveText('');
+    expect(await page.evaluate(() => window.__mde.app.current()!.name)).toBe('shown.mmd');
+    await expect(page.locator('#canvas g.node')).toHaveCount(4);
+  });
+
+  test('a picker error shows a message and keeps the open diagram', async ({ page }) => {
+    await page.evaluate((t) => window.__mde.app.open({ name: 'shown.mmd', text: t }), fixtureText('basic.mmd'));
+    await page.evaluate(() => ((window as any).__pickerFails = 'error'));
+    await page.getByRole('button', { name: 'Open' }).click();
+    await expect(page.locator('#message')).toHaveText('The file could not be opened.');
+    expect(await page.evaluate(() => window.__mde.app.current()!.name)).toBe('shown.mmd');
   });
 });
