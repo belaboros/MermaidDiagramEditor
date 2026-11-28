@@ -3,7 +3,8 @@ import { parseModel as realParseModel, renderView as realRenderView, type Render
 import { openFile as realOpenFile, type PickedFile } from './fileOpen';
 import type { OpenedDiagram } from './positions';
 import { extensionRefusal, parseRefusal, renderRefusal, validate } from './validate';
-import { readLayout } from './layout';
+import { readLayout, withLayout } from './layout';
+import { download as realDownload, saveToHandle as realSaveToHandle } from './fileSave';
 import { DiagramView } from './view';
 import { fit, minScaleFor, pan, zoomAt, type View } from './viewport';
 
@@ -11,6 +12,8 @@ export interface AppDeps {
   openFile: typeof realOpenFile;
   parseModel: typeof realParseModel;
   renderView: typeof realRenderView;
+  saveToHandle: typeof realSaveToHandle;
+  download: typeof realDownload;
 }
 
 export interface App {
@@ -19,6 +22,8 @@ export interface App {
   /** Asks the user for a file (Open button), then runs the pipeline. */
   openFromPicker(): Promise<void>;
   fit(): void;
+  /** Writes the arrangement into the opened file (handle) or downloads it. Never rejects. */
+  save(): Promise<void>;
   current(): OpenedDiagram | null;
   view(): RenderedView | null;
 }
@@ -41,10 +46,12 @@ interface Shown {
  * Only commit touches the screen, and only for the latest open.
  */
 export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
-  const { openFile, parseModel, renderView }: AppDeps = {
+  const { openFile, parseModel, renderView, saveToHandle, download }: AppDeps = {
     openFile: realOpenFile,
     parseModel: realParseModel,
     renderView: realRenderView,
+    saveToHandle: realSaveToHandle,
+    download: realDownload,
     ...deps,
   };
 
@@ -53,19 +60,27 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
   openBtn.textContent = 'Open';
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.textContent = 'Save';
+  saveBtn.disabled = true;
   const fitBtn = document.createElement('button');
   fitBtn.type = 'button';
   fitBtn.textContent = 'Fit';
   const message = document.createElement('div');
   message.id = 'message';
   message.setAttribute('aria-live', 'polite');
-  toolbar.append(openBtn, fitBtn, message);
+  toolbar.append(openBtn, saveBtn, fitBtn, message);
   const canvas = document.createElement('div');
   canvas.id = 'canvas';
   root.replaceChildren(toolbar, canvas);
 
   let shown: Shown | null = null;
   let latest = 0;
+  let saving = false;
+  const updateSaveBtn = () => {
+    saveBtn.disabled = !shown || saving;
+  };
 
   const say = (text: string) => {
     message.textContent = text; // never innerHTML: messages can carry file text (AR-3)
@@ -107,6 +122,7 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
       return { x: p.x, y: p.y };
     });
     fitView();
+    updateSaveBtn();
     say('');
   };
 
@@ -164,7 +180,61 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
     if (file) await open(file);
   };
 
+  /**
+   * Saves the diagram shown when Save was pressed (`target`). A later open never sees this save's
+   * effects: only `target.onDisk` is updated, and the outcome is shown only while `target` is still
+   * the shown diagram.
+   */
+  const save = async (): Promise<void> => {
+    if (saving || !shown) return;
+    const target = shown.opened;
+    const positions = { ...target.positions };
+    const name = target.name;
+    const report = (text: string) => {
+      if (shown?.opened === target) say(text);
+    };
+    const notWritten = `"${name}" was not saved: the file could not be read or written.`;
+    if (!target.utf8) return report(`"${name}" was not saved: the file is not UTF-8 text.`);
+
+    const text = withLayout(target.text, positions);
+    if (!target.handle) {
+      try {
+        download(name, text, target.bom);
+      } catch {
+        return report(notWritten);
+      }
+      return report(`Downloaded "${name}"; the original file was not overwritten.`);
+    }
+
+    saving = true;
+    updateSaveBtn();
+    try {
+      const result = await saveToHandle(target.handle, { text: target.onDisk, bom: target.bom }, text, target.bom);
+      switch (result) {
+        case 'saved':
+          target.onDisk = text;
+          report(`Saved "${name}".`);
+          break;
+        case 'declined':
+          report(`"${name}" was not saved: write permission was declined.`);
+          break;
+        case 'changed':
+          // Task 6: keep `positions` as the pending arrangement to apply on the next reopen.
+          report(`"${name}" changed on disk since it was opened; reopen it to apply your arrangement.`);
+          break;
+        default:
+          report(notWritten);
+      }
+    } catch {
+      report(notWritten);
+    } finally {
+      saving = false;
+      updateSaveBtn();
+    }
+  };
+
   openBtn.addEventListener('click', () => void openFromPicker());
+  saveBtn.addEventListener('click', () => void save());
   fitBtn.addEventListener('click', fitView);
 
   // Background drag pans (node pointerdown stops propagation, so it never gets here).
@@ -207,6 +277,7 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
     open,
     openFromPicker,
     fit: fitView,
+    save,
     current: () => shown?.opened ?? null,
     view: () => shown?.rendered ?? null,
   };
