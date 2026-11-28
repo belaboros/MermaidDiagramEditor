@@ -210,6 +210,56 @@ test.describe('with the File System Access API', () => {
     expect(await writes(page)).toHaveLength(0);
   });
 
+  const grown = () => Buffer.concat([fixtureBytes('basic.mmd'), Buffer.from('  D --> E[Epsilon]\n')]);
+  const near = (a: Positions, b: Positions, ids: string[]) => {
+    for (const id of ids) {
+      expect(Math.abs(a[id]!.x - b[id]!.x)).toBeLessThanOrEqual(0.1);
+      expect(Math.abs(a[id]!.y - b[id]!.y)).toBeLessThanOrEqual(0.1);
+    }
+  };
+
+  test('AC8: reopening a file that changed on disk reapplies the unsaved arrangement', async ({ page }) => {
+    await openStub(page, 'basic.mmd', fixtureBytes('basic.mmd'));
+    await page.evaluate((b) => (window.__fs.bytes = new Uint8Array(b)), Array.from(grown()));
+    await drag(page, 'A', 90, 70);
+    const before = await positions(page);
+    await page.evaluate(() => window.__mde.app.save());
+    await expect(message(page)).toHaveText('"basic.mmd" changed on disk since it was opened; reopen it to apply your arrangement.');
+
+    await openStub(page, 'basic.mmd', grown());
+    await expect(message(page)).toHaveText('Reapplied your unsaved arrangement to "basic.mmd".');
+    const after = await positions(page);
+    expect(Object.keys(after).sort()).toEqual(['A', 'B', 'C', 'D', 'E']);
+    near(after, before, ['A', 'B', 'C', 'D']);
+    await expect(page.locator('#canvas g.node')).toHaveCount(5);
+    expect(await writes(page)).toHaveLength(0);
+  });
+
+  test('AC8: opening a different file discards the pending arrangement', async ({ page }) => {
+    await openStub(page, 'basic.mmd', fixtureBytes('basic.mmd'));
+    const auto = await positions(page);
+    await page.evaluate(() => (window.__fs.bytes = new TextEncoder().encode('flowchart LR\n  X --> Y\n')));
+    await drag(page, 'A', 90, 70);
+    await page.evaluate(() => window.__mde.app.save());
+    await expect(message(page)).toHaveText('"basic.mmd" changed on disk since it was opened; reopen it to apply your arrangement.');
+
+    await page.evaluate(
+      (t) =>
+        window.__mde.app.open({
+          name: 'other.mmd',
+          text: t,
+          handle: { kind: 'file', name: 'other.mmd', isSameEntry: async () => false } as unknown as FileSystemFileHandle,
+        }),
+      fixtureText('frontmatter.mmd'),
+    );
+    await expect.poll(() => page.evaluate(() => window.__mde.app.current()?.name)).toBe('other.mmd');
+    await expect(message(page)).toHaveText('');
+
+    await openStub(page, 'basic.mmd', fixtureBytes('basic.mmd'));
+    await expect(message(page)).toHaveText('');
+    near(await positions(page), auto, ['A', 'B', 'C', 'D']);
+  });
+
   test('AC10: a not-UTF-8 file opens; Save writes and downloads nothing', async ({ page }) => {
     await openStub(page, 'latin1.mmd', fixtureBytes('latin1.mmd'));
     let downloaded = false;

@@ -1,7 +1,7 @@
 import { stripHeaders } from './headers';
 import { parseModel as realParseModel, renderView as realRenderView, type RenderedView } from './mermaidAdapter';
 import { openFile as realOpenFile, type PickedFile } from './fileOpen';
-import type { OpenedDiagram } from './positions';
+import type { OpenedDiagram, Positions } from './positions';
 import { extensionRefusal, parseRefusal, renderRefusal, validate } from './validate';
 import { readLayout, withLayout } from './layout';
 import { download as realDownload, saveToHandle as realSaveToHandle } from './fileSave';
@@ -78,6 +78,8 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
   let shown: Shown | null = null;
   let latest = 0;
   let saving = false;
+  /** Arrangement a changed-on-disk Save refused; reapplied if the same file entry is opened next. */
+  let pending: { handle: FileSystemFileHandle; positions: Positions } | null = null;
   const updateSaveBtn = () => {
     saveBtn.disabled = !shown || saving;
   };
@@ -126,6 +128,14 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
     say('');
   };
 
+  const sameEntry = async (a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> => {
+    try {
+      return await a.isSameEntry(b);
+    } catch {
+      return false;
+    }
+  };
+
   const open = async (file: PickedFile): Promise<void> => {
     const token = ++latest;
     const isLatest = () => token === latest;
@@ -162,7 +172,15 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
       const dv = new DiagramView(rendered, parsed.model, opened);
       const ids = new Set(parsed.model.nodes.map((n) => n.id));
       for (const [id, p] of readLayout(file.text)) if (ids.has(id)) dv.placeNode(id, p);
+      const reapply = pending && file.handle && (await sameEntry(pending.handle, file.handle)) ? pending : null;
+      if (!isLatest()) {
+        rendered.dispose();
+        return;
+      }
+      if (reapply) for (const [id, p] of Object.entries(reapply.positions)) if (ids.has(id)) dv.placeNode(id, p);
       commit(rendered, dv, opened);
+      pending = null;
+      if (reapply) say(`Reapplied your unsaved arrangement to "${file.name}".`);
     } catch {
       rendered?.dispose();
       fail(renderRefusal().message);
@@ -219,7 +237,7 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
           report(`"${name}" was not saved: write permission was declined.`);
           break;
         case 'changed':
-          // Task 6: keep `positions` as the pending arrangement to apply on the next reopen.
+          pending = { handle: target.handle, positions };
           report(`"${name}" changed on disk since it was opened; reopen it to apply your arrangement.`);
           break;
         default:
