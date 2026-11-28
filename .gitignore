@@ -6,3 +6,5 @@ node_modules/
 test-results/
 playwright-report/
 dist/
+*.local/
+docs/superpowers/tasks/*/task-*-report.md
