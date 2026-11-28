@@ -3,6 +3,7 @@ import { parseModel as realParseModel, renderView as realRenderView, type Render
 import { openFile as realOpenFile, type PickedFile } from './fileOpen';
 import type { OpenedDiagram } from './positions';
 import { extensionRefusal, parseRefusal, renderRefusal, validate } from './validate';
+import { readLayout } from './layout';
 import { DiagramView } from './view';
 import { fit, minScaleFor, pan, zoomAt, type View } from './viewport';
 
@@ -143,6 +144,8 @@ export function createApp(root: HTMLElement, deps: Partial<AppDeps> = {}): App {
       };
       if (file.handle) opened.handle = file.handle;
       const dv = new DiagramView(rendered, parsed.model, opened);
+      const ids = new Set(parsed.model.nodes.map((n) => n.id));
+      for (const [id, p] of readLayout(file.text)) if (ids.has(id)) dv.placeNode(id, p);
       commit(rendered, dv, opened);
     } catch {
       rendered?.dispose();
