@@ -115,7 +115,10 @@ describe('download', () => {
     expect(create.mock.calls[0][0].size).toBe(new Blob([BOM + 'graph TD']).size);
     expect(document.body.contains(clicked!)).toBe(false);
     expect(revoke).not.toHaveBeenCalled();
-    vi.runAllTimers();
+    // Safari/Firefox fetch the blob after click() returns, so the URL must outlive it.
+    vi.advanceTimersByTime(29_999);
+    expect(revoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(revoke).toHaveBeenCalledWith('blob:fake');
   });
 });

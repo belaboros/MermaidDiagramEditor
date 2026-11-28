@@ -49,6 +49,12 @@ export async function saveToHandle(
   }
 }
 
+/**
+ * How long the Blob URL outlives the click. Safari and Firefox (the browsers that use this
+ * fallback) fetch the blob after click() returns, so an immediate revoke can break the download.
+ */
+const REVOKE_DELAY_MS = 30_000;
+
 /** Starts a browser download of the text. Throws if it cannot start. */
 export function download(name: string, text: string, bom: boolean): void {
   const url = URL.createObjectURL(new Blob([(bom ? BOM : '') + text], { type: 'text/plain' }));
@@ -60,6 +66,6 @@ export function download(name: string, text: string, bom: boolean): void {
     a.click();
   } finally {
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
   }
 }

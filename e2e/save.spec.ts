@@ -342,4 +342,29 @@ test.describe('without the File System Access API', () => {
     expect(blockCount(bytes)).toBe(1);
     await expect(message(page)).toHaveText('Downloaded "basic.mmd"; the original file was not overwritten.');
   });
+
+  /** Opens a fixture through the hidden file input (the no-FSA open path). */
+  async function openWithInput(page: Page, name: string): Promise<void> {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Open' }).click()]);
+    await chooser.setFiles(`tests/fixtures/${name}`);
+    await expect.poll(() => page.evaluate(() => window.__mde.app.current()?.name)).toBe(name);
+  }
+
+  test('AC10: a not-UTF-8 file opened without a handle downloads nothing', async ({ page }) => {
+    await openWithInput(page, 'latin1.mmd');
+    let downloaded = false;
+    page.on('download', () => (downloaded = true));
+    await saveBtn(page).click();
+    await expect(message(page)).toHaveText('"latin1.mmd" was not saved: the file is not UTF-8 text.');
+    expect(downloaded).toBe(false);
+  });
+
+  test('AC7: a BOM file opened without a handle downloads with its BOM', async ({ page }) => {
+    await openWithInput(page, 'bom.mmd');
+    const [dl] = await Promise.all([page.waitForEvent('download'), saveBtn(page).click()]);
+    expect(dl.suggestedFilename()).toBe('bom.mmd');
+    const bytes = readFileSync(await dl.path());
+    expect(Array.from(bytes.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    expect(stripBlock(bytes)).toBe(fixtureBytes('bom.mmd').toString('latin1'));
+  });
 });
