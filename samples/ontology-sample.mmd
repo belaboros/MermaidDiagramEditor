@@ -1,0 +1,22 @@
+flowchart TD
+    Thing[Thing]
+    Agent[Agent]
+    Person[Person]
+    Organization[Organization]
+    Document[Document]
+    Report[Report]
+    Project[Project]
+    Skill[Skill]
+
+    Agent -- subClassOf --> Thing
+    Document -- subClassOf --> Thing
+    Project -- subClassOf --> Thing
+    Skill -- subClassOf --> Thing
+    Person -- subClassOf --> Agent
+    Organization -- subClassOf --> Agent
+    Report -- subClassOf --> Document
+    Person -- memberOf --> Organization
+    Person -- worksOn --> Project
+    Person -. hasSkill .-> Skill
+    Report -- describes --> Project
+    Organization --> Project
